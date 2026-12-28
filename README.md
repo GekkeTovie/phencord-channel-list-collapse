@@ -106,7 +106,7 @@ checkout for the build.
 - `python scripts/check_plugin_docs.py` in Phencord: 142 built-in plugins listed.
 - Plugin table and inventory checks in Phencord: passed.
 - Live check on Windows x86_64 with Phencord 0.3.14 and Discord Phoenix
-  2.0.102204: shortcut and header button toggle, and the collapsed chat spans
+  2.0.102170: shortcut and header button toggle, and the collapsed chat spans
   from the server rail to the right edge with no empty strip or blank area;
   expanding restores the previous layout.
 - An earlier host build (0.3.13) was also checked with an active stream and
