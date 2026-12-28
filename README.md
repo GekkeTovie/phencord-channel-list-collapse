@@ -52,7 +52,8 @@ merged upstream release. Restart Phencord, then turn **ChannelListCollapse** on
 under **User Settings > Phencord Settings > Plugins**.
 
 A prebuilt copy from this repository is in `dist/`:
-`channel-list-collapse.wasm` and `plugins-manifest.json`.
+`channel-list-collapse.wasm` and `plugins-manifest.json`. The artifact in `dist/`
+is a clean build from the Phencord workspace and contains no local build paths.
 
 ## Use
 
