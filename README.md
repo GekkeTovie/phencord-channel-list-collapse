@@ -4,6 +4,9 @@ A plugin for [Phencord](https://github.com/aerosstube/phencord), the native Rust
 client mod for Discord Phoenix. It collapses the channel list of a server to give
 the chat more room.
 
+ChannelListCollapse is included in Phencord 0.3.16 and later. This repository
+keeps the plugin source and a prebuilt copy of its WebAssembly file.
+
 ## What it does
 
 - **Toggle button** in the channel header: "Hide channel list" / "Show channel
@@ -16,8 +19,9 @@ the chat more room.
 - **Settings**: `Toggle Button`, `What to Collapse` (`Whole channel list column`
   or `Channel list only`) and `Toggle Shortcut`.
 
-Direct messages are never changed. The plugin uses no network access and asks
-for these permissions: `LocalStore`, `UiSurface`, `UiTapLayout` and `Keybind`.
+Direct messages, Favorites and Discover are never changed. The plugin uses no
+network access and asks for these permissions: `LocalStore`, `UiSurface`,
+`UiTapLayout` and `Keybind`.
 
 ## Host support
 
@@ -25,35 +29,29 @@ A whole-sidebar collapse needs Phencord host support. The outer sidebar is a
 `SidebarResize` pane, not a GPUI element with an id, so a plugin alone can only
 hide the inner nodes and leaves the sidebar column in place.
 
-The host support adds the ABI v3 call `set-sidebar-collapsed(collapsed: bool)`
-to `host-ui-tap` (grant `ui-tap-layout`). While collapsed, the host reports the
-server-rail width to the sidebar layout paths and gates the resize handle. The
-saved sidebar width is never changed, so expanding restores the old width. Every
-signature is checked against the pinned Phoenix build before a hook is installed.
-The current implementation targets Discord Phoenix on Windows x86_64.
+Phencord 0.3.16 adds the ABI v3 call `set-sidebar-collapsed(collapsed: bool)` to
+`host-ui-tap` (grant `ui-tap-layout`). While collapsed, the host answers the
+`width` function of Discord's `SidebarResize` with the server-rail width and
+gates the resize handle. The saved sidebar width is never changed, so expanding
+restores the old width. The host hooks are installed when the plugin asks for a
+collapse and are checked against the pinned Phoenix build first. If the host
+cannot install the hooks, the plugin hides only the inner channel list.
 
-This host support is offered upstream in
+The host support and this plugin were added upstream in
 [aerosstube/phencord#79](https://github.com/aerosstube/phencord/pull/79) and
-lives in the branch `feat/channel-list-collapse` of
-[GekkeTovie/phencord](https://github.com/GekkeTovie/phencord). A normal
-upstream Phencord release does not have the new host call yet and cannot load
-this build until the pull request is merged.
+released in Phencord 0.3.16.
 
 ## Install
 
-Build or download `channel-list-collapse.wasm` and copy it into the Phencord
-`plugins` folder:
+Use Phencord 0.3.16 or newer. ChannelListCollapse is bundled, so no file copy is
+needed. Restart Phencord, then turn **ChannelListCollapse** on under **User
+Settings > Phencord Settings > Plugins**.
 
-- Windows: `%LOCALAPPDATA%\Phencord\plugins\channel-list-collapse.wasm`
-
-Use a Phencord build with the host support described above. For the full
-sidebar collapse on Windows x86_64, that means building the fork branch or the
-merged upstream release. Restart Phencord, then turn **ChannelListCollapse** on
-under **User Settings > Phencord Settings > Plugins**.
-
-A prebuilt copy from this repository is in `dist/`:
-`channel-list-collapse.wasm` and `plugins-manifest.json`. The artifact in `dist/`
-is a clean build from the Phencord workspace and contains no local build paths.
+The prebuilt files in `dist/` (`channel-list-collapse.wasm` and
+`plugins-manifest.json`) are a clean build from the merged upstream source. They
+can replace the bundled plugin file for testing, or be installed on a host that
+has the sidebar collapse call without bundling this plugin. On Windows the
+plugin folder is `%LOCALAPPDATA%\Phencord\plugins`.
 
 ## Use
 
@@ -64,29 +62,29 @@ settings if you want to keep the outer sidebar and user panel.
 
 ## Limitations
 
-- The full sidebar collapse needs Phencord with the host support from the pull
-  request. Without it the plugin cannot load because of the new host call.
-- The full sidebar layout hooks are validated for Discord Phoenix on Windows
-  x86_64. On other systems the host compiles a safe stub and the plugin falls
-  back to hiding the inner channel list only, or does nothing where
-  `UiTapLayout` is unavailable.
-- Direct messages are left alone.
+- The full sidebar collapse needs the host support added in Phencord 0.3.16.
+  Without it the plugin hides only the inner channel list.
+- The sidebar layout hooks are checked for Discord Phoenix on Windows x86_64 and
+  macOS. On Windows x86_64 the whole column collapses; on macOS and where the
+  layout hooks are not available, the plugin falls back to hiding the channel
+  list only, or does nothing where `UiTapLayout` is unavailable.
+- Direct messages, Favorites and Discover are left alone.
 - If a future Phoenix build changes the checked byte signatures, the host
   disables the layout hooks without touching the binary; the plugin then only
   hides the inner nodes.
 
 ## Build
 
-Requirements: Rust with the `wasm32-unknown-unknown` target and a Phencord
-checkout with the host support.
+Requirements: Rust with the `wasm32-unknown-unknown` target and an upstream
+Phencord checkout at version 0.3.16 or newer.
 
 ```sh
 rustup target add wasm32-unknown-unknown
 
-# Clone the Phencord fork with the host support next to this repository
-git clone -b feat/channel-list-collapse https://github.com/GekkeTovie/phencord.git phencord
+# Clone the upstream Phencord release that includes the host support
+git clone --branch v0.3.16 --depth 1 https://github.com/aerosstube/phencord.git phencord
 
-# Run the plugin unit tests (fetches phencord-sdk from the branch in Cargo.toml)
+# Run the plugin unit tests (fetches phencord-sdk at v0.3.16 from Cargo.toml)
 cargo test
 
 # Build the WebAssembly component and plugins-manifest.json into dist/
@@ -97,24 +95,30 @@ cargo run --release -p phencord-wasm-build -- \
   --out ../phencord-channel-list-collapse/dist
 ```
 
-After the upstream pull request is merged, point the `phencord-sdk` dependency
-in `Cargo.toml` at the upstream `main` branch and use an upstream Phencord
-checkout for the build.
-
 ## Tests and live check
 
-- `cargo test`: 12 plugin tests passed.
-- `python scripts/check_plugin_docs.py` in Phencord: 142 built-in plugins listed.
-- Plugin table and inventory checks in Phencord: passed.
-- Live check on Windows x86_64 with Phencord 0.3.15 beta (`da574f5`) and Discord
-  Phoenix 2.0.102170: shortcut and header button toggle the sidebar, and the
+- `cargo test`: 17 plugin tests passed.
+- `cargo clippy --all-targets -- -D warnings` and `cargo +nightly fmt --
+  --check` in this repository: passed.
+- Phencord checks on `0.3.16` (`0fc7405`): `cargo test --workspace`, `cargo
+  clippy --workspace --all-targets -- -D warnings`, `cargo +nightly fmt --all --
+  --check`, `bash scripts/check-file-lines.sh`, `python3
+  scripts/check_plugin_docs.py` and `python3 scripts/test_site_docs.py`: passed.
+- Live check on Windows x86_64 with the official Phencord 0.3.16 release
+  (`0fc7405`, Discord Phoenix 2.0.102204): the header button and
+  `Ctrl+Shift+Backspace` collapse and expand the whole sidebar, and the
   collapsed chat spans from the server rail to the right edge with no empty
-  strip or blank area; expanding restores the previous layout.
-- An earlier host build (0.3.13) was also checked with an active stream and
-  call panel: collapsing kept the chat readable with no blank or transparent
-  window. On 0.3.14 the call panel could not be reopened because no stream was
-  active; the voice-connected view was checked without the picture-in-picture
-  panel.
+  strip. The choice is kept per server (one server stayed collapsed while
+  another opened expanded), and after a restart the collapsed server opened
+  collapsed again. Turning the plugin off in the config restored the channel
+  list without a restart, and turning it on collapsed the list again. The log
+  shows `sidebar_collapse: hooks active` and no plugin or sidebar errors.
+- The rebuilt `dist/channel-list-collapse.wasm` (sha256
+  `8337b694e3ff014d89f6069034e1b2f1b743660d9711481b69f77a9dd60234f8`) was also
+  loaded in the same Phencord 0.3.16 install and collapsed the remembered
+  server.
+- The dist artifact is built with path remapping and contains no local build
+  paths.
 - Screenshots from the live check are kept outside this public repository
   because they show private Discord chat content.
 

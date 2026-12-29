@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "phencord_version": "0.3.15",
+  "phencord_version": "0.3.16",
   "plugins": [
     {
       "id": "channelListCollapse",
       "file": "channel-list-collapse.wasm",
-      "version": "0.3.15",
+      "version": "0.3.16",
       "wit_version": "0.3.0",
-      "size": 223564,
-      "sha256": "26ba8273bf0cdbd903c0b9c6e7734d788b020fc09214e27f5a7021a2678a9e9d",
+      "size": 223918,
+      "sha256": "8337b694e3ff014d89f6069034e1b2f1b743660d9711481b69f77a9dd60234f8",
       "grants": [
         "keybind",
         "local-store",
