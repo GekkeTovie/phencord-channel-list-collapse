@@ -36,9 +36,8 @@ This host support is offered upstream in
 [aerosstube/phencord#79](https://github.com/aerosstube/phencord/pull/79) and
 lives in the branch `feat/channel-list-collapse` of
 [GekkeTovie/phencord](https://github.com/GekkeTovie/phencord). A normal
-upstream Phencord release does not have the new host call yet; there the plugin
-falls back to hiding only the inner channel list and keeps the user panel
-visible.
+upstream Phencord release does not have the new host call yet and cannot load
+this build until the pull request is merged.
 
 ## Install
 
@@ -66,8 +65,7 @@ settings if you want to keep the outer sidebar and user panel.
 ## Limitations
 
 - The full sidebar collapse needs Phencord with the host support from the pull
-  request. Without that support the plugin hides only the inner channel list,
-  so the user panel and controls stay visible.
+  request. Without it the plugin cannot load because of the new host call.
 - The full sidebar layout hooks are validated for Discord Phoenix on Windows
   x86_64. On other systems the host compiles a safe stub and the plugin falls
   back to hiding the inner channel list only, or does nothing where
