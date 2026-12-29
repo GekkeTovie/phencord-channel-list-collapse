@@ -85,16 +85,15 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "phencord-plugin-channel-list-collapse"
-version = "0.3.14"
+version = "0.3.15"
 dependencies = [
  "phencord-sdk",
- "serde_json",
 ]
 
 [[package]]
 name = "phencord-sdk"
-version = "0.3.14"
-source = "git+https://github.com/GekkeTovie/phencord?branch=feat%2Fchannel-list-collapse#41becaa5c4adcfd92313e4976de6df15f6f140dc"
+version = "0.3.15"
+source = "git+https://github.com/GekkeTovie/phencord?branch=feat%2Fchannel-list-collapse#da574f52a01289a16157faac236b19f832f03a29"
 dependencies = [
  "phencord-sdk-abi-v2",
  "phencord-sdk-macros",
@@ -106,16 +105,16 @@ dependencies = [
 
 [[package]]
 name = "phencord-sdk-abi-v2"
-version = "0.3.14"
-source = "git+https://github.com/GekkeTovie/phencord?branch=feat%2Fchannel-list-collapse#41becaa5c4adcfd92313e4976de6df15f6f140dc"
+version = "0.3.15"
+source = "git+https://github.com/GekkeTovie/phencord?branch=feat%2Fchannel-list-collapse#da574f52a01289a16157faac236b19f832f03a29"
 dependencies = [
  "wit-bindgen",
 ]
 
 [[package]]
 name = "phencord-sdk-macros"
-version = "0.3.14"
-source = "git+https://github.com/GekkeTovie/phencord?branch=feat%2Fchannel-list-collapse#41becaa5c4adcfd92313e4976de6df15f6f140dc"
+version = "0.3.15"
+source = "git+https://github.com/GekkeTovie/phencord?branch=feat%2Fchannel-list-collapse#da574f52a01289a16157faac236b19f832f03a29"
 dependencies = [
  "proc-macro2",
  "quote",

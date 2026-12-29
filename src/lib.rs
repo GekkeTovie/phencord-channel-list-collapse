@@ -246,13 +246,11 @@ impl ChannelListCollapse {
    fn sync_host_collapse(&mut self, cx: &mut CxV2<'_, ChannelListCollapseSettings>) {
       let want =
          self.enabled && cx.settings().collapse_target == "sidebar" && self.active_is_collapsed();
-      if self.host_collapsed == want {
+      if !want && !self.host_collapsed {
          return;
       }
       let sent = cx.ui_tap().set_sidebar_collapsed(want).is_ok();
-      if sent || !want {
-         self.host_collapsed = want;
-      }
+      self.host_collapsed = sent && want;
    }
 
    /// Collapses or opens the active server and stores the choice for it.
@@ -273,17 +271,21 @@ impl ChannelListCollapse {
    }
 
    /// Whether the matched node must be hidden in the current state.
+   ///
+   /// The whole sidebar column is hidden only when the host layout collapse
+   /// is active. Without it (other platforms, an unknown Discord build) only
+   /// the channel list hides, so the user panel and controls stay visible.
    fn hides(&self, node: &UiNodeSnapshot, settings: &ChannelListCollapseSettings) -> bool {
       if !self.active_is_collapsed() {
          return false;
       }
-      matches!(
-         (node.matched_target_idx, settings.collapse_target.as_str()),
-         (
-            TARGET_SIDEBAR | TARGET_CHANNEL_SIDEBAR | TARGET_USER_PANELS_HOST,
-            "sidebar"
-         ) | (TARGET_CHANNELS, "channels")
-      )
+      match node.matched_target_idx {
+         TARGET_CHANNELS => true,
+         TARGET_SIDEBAR | TARGET_CHANNEL_SIDEBAR | TARGET_USER_PANELS_HOST => {
+            settings.collapse_target == "sidebar" && self.host_collapsed
+         },
+         _ => false,
+      }
    }
 
    pub fn apply_enable(
@@ -382,6 +384,13 @@ impl PluginV2 for ChannelListCollapse {
       }
       match node.matched_target_idx {
          TARGET_HEADER => {
+            if self.active_guild.is_some() {
+               // A lazy host hook install can fail after the collapse was
+               // requested. Recheck the host on every header render so the
+               // fallback to the channel list takes over without another
+               // toggle.
+               self.sync_host_collapse(cx);
+            }
             if cx.settings().show_button && self.active_guild.is_some() {
                vec![UiOp::PushElement(toggle_button(self.active_is_collapsed()))]
             } else {

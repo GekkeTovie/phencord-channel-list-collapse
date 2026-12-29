@@ -36,8 +36,9 @@ This host support is offered upstream in
 [aerosstube/phencord#79](https://github.com/aerosstube/phencord/pull/79) and
 lives in the branch `feat/channel-list-collapse` of
 [GekkeTovie/phencord](https://github.com/GekkeTovie/phencord). A normal
-upstream Phencord release does not have the new host call yet and cannot load
-this build until the pull request is merged.
+upstream Phencord release does not have the new host call yet; there the plugin
+falls back to hiding only the inner channel list and keeps the user panel
+visible.
 
 ## Install
 
@@ -65,7 +66,8 @@ settings if you want to keep the outer sidebar and user panel.
 ## Limitations
 
 - The full sidebar collapse needs Phencord with the host support from the pull
-  request. Without it the plugin cannot load because of the new host call.
+  request. Without that support the plugin hides only the inner channel list,
+  so the user panel and controls stay visible.
 - The full sidebar layout hooks are validated for Discord Phoenix on Windows
   x86_64. On other systems the host compiles a safe stub and the plugin falls
   back to hiding the inner channel list only, or does nothing where
@@ -103,13 +105,13 @@ checkout for the build.
 
 ## Tests and live check
 
-- `cargo test`: 10 plugin tests passed.
+- `cargo test`: 12 plugin tests passed.
 - `python scripts/check_plugin_docs.py` in Phencord: 142 built-in plugins listed.
 - Plugin table and inventory checks in Phencord: passed.
-- Live check on Windows x86_64 with Phencord 0.3.14 and Discord Phoenix
-  2.0.102170: shortcut and header button toggle, and the collapsed chat spans
-  from the server rail to the right edge with no empty strip or blank area;
-  expanding restores the previous layout.
+- Live check on Windows x86_64 with Phencord 0.3.15 beta (`da574f5`) and Discord
+  Phoenix 2.0.102170: shortcut and header button toggle the sidebar, and the
+  collapsed chat spans from the server rail to the right edge with no empty
+  strip or blank area; expanding restores the previous layout.
 - An earlier host build (0.3.13) was also checked with an active stream and
   call panel: collapsing kept the chat readable with no blank or transparent
   window. On 0.3.14 the call panel could not be reopened because no stream was

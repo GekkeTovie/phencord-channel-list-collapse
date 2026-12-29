@@ -1,6 +1,6 @@
 [package]
 name = "phencord-plugin-channel-list-collapse"
-version = "0.3.14"
+version = "0.3.15"
 edition = "2021"
 license = "MIT"
 description = "Collapses the channel list of a server with a button or a shortcut, and remembers it for each server"
@@ -11,7 +11,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 phencord-sdk = { git = "https://github.com/GekkeTovie/phencord", branch = "feat/channel-list-collapse", features = ["abi-v2"] }
-serde_json = "1"
 
 [profile.release]
 lto = "thin"
