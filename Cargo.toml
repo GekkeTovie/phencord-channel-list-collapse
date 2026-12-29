@@ -3,7 +3,7 @@ name = "phencord-plugin-channel-list-collapse"
 version = "0.3.16"
 edition = "2021"
 license = "MIT"
-description = "Collapses the channel list of a server with a button or a shortcut, and remembers it for each server"
+description = "Collapses the channel list of a server and the message input with buttons or shortcuts, and remembers the channel list choice for each server"
 repository = "https://github.com/GekkeTovie/phencord-channel-list-collapse"
 
 [lib]
