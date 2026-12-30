@@ -173,6 +173,7 @@ fn manifest_matches_catalog() {
       UiTarget::Leaf(UiLeafTarget::Id(CHANNEL_SIDEBAR_ID.to_owned())),
       UiTarget::Leaf(UiLeafTarget::Id(USER_PANELS_HOST_ID.to_owned())),
       UiTarget::Leaf(UiLeafTarget::Id(COMPOSER_AREA_ID.to_owned())),
+      UiTarget::Leaf(UiLeafTarget::Id(PROFILE_POPOUT_ID.to_owned())),
    ]);
    assert!(collapse_targets().len() <= 32);
    // Inside a hidden parent the channel list would not be laid out, and the
@@ -606,11 +607,10 @@ fn registry_covers_all_eleven_panels_with_unique_actions_and_keys() {
       .filter(|p| p.supported)
       .map(|p| p.id)
       .collect();
-   assert_eq!(supported, vec!["channel-list", "message-input"]);
+   assert_eq!(supported, vec!["channel-list", "profile", "message-input"]);
    for id in [
       "server-list",
       "members-list",
-      "profile",
       "window-bar",
       "user-area",
       "search-panel",
@@ -676,10 +676,11 @@ fn settings_defaults_keep_the_legacy_keys_and_off_panel_shortcuts() {
    assert_eq!(settings.shortcut, "ctrl-shift-backspace");
    assert_eq!(settings.panel_shortcut("message-input"), Some("off"));
    assert!(settings.show_button_for("message-input"));
+   assert_eq!(settings.panel_shortcut("profile"), Some("off"));
+   assert!(settings.show_button_for("profile"));
    for id in [
       "server-list",
       "members-list",
-      "profile",
       "window-bar",
       "user-area",
       "search-panel",
@@ -696,12 +697,14 @@ fn settings_defaults_keep_the_legacy_keys_and_off_panel_shortcuts() {
 #[test]
 fn panel_store_whitelist_and_bound() {
    assert_eq!(
-      parse_panels("message-input, nope, channel-list, members-list, window-bar, message-input"),
-      BTreeSet::from(["message-input"])
+      parse_panels(
+         "message-input, profile, nope, channel-list, members-list, window-bar, message-input"
+      ),
+      BTreeSet::from(["message-input", "profile"])
    );
    assert!(parse_panels("").is_empty());
-   let stored = BTreeSet::from(["message-input"]);
-   assert_eq!(serialize_panels(&stored), "message-input");
+   let stored = BTreeSet::from(["message-input", "profile"]);
+   assert_eq!(serialize_panels(&stored), "message-input,profile");
    assert_eq!(parse_panels(&serialize_panels(&stored)), stored);
    assert!(
       MAX_COLLAPSED_PANELS
@@ -761,6 +764,57 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
          .is_empty()
    );
    assert!(!again.plugin().is_panel_collapsed("message-input"));
+}
+
+#[test]
+fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
+   let mut h = TestHarnessV2::<ChannelListCollapse>::new();
+   h.enable().unwrap();
+   // Before a profile popout was seen there is no button for it.
+   assert!(buttons_from_ops(&header_ops(&mut h)).is_empty());
+   assert!(
+      h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE))
+         .is_empty()
+   );
+   let buttons = button_specs(&header_ops(&mut h));
+   assert_eq!(buttons.len(), 1);
+   assert_eq!(buttons[0].action_id, "toggle_profile");
+   assert_eq!(buttons[0].tooltip.as_deref(), Some("Hide user profile"));
+   assert!(!buttons[0].active);
+
+   h.dispatch_ui_action(&action("toggle_profile"));
+   assert_eq!(
+      h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE)),
+      vec![UiOp::Hide]
+   );
+   let buttons = button_specs(&header_ops(&mut h));
+   assert_eq!(buttons[0].tooltip.as_deref(), Some("Show user profile"));
+   assert!(buttons[0].active);
+   assert!(h.plugin().is_panel_collapsed("profile"));
+   assert_eq!(
+      h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
+      Some("profile")
+   );
+   assert_eq!(
+      h.host().v1.css.as_deref(),
+      Some("#profile-popout { display: none; }\n")
+   );
+   h.set_setting("showProfileButton", SettingValue::Bool(false));
+   assert!(header_ops(&mut h).is_empty());
+   // The shortcut and stored state still work.
+   h.set_setting("shortcutProfile", SettingValue::String("f11".to_owned()));
+   let f11 = chord_for("f11").unwrap();
+   assert!(h.host().keybinds.contains(&f11));
+   assert_eq!(h.host().keybinds.len(), 2);
+   h.dispatch_keybind(&KeybindEvent {
+      chord:         f11,
+      gesture_token: 1,
+   });
+   assert!(!h.plugin().is_panel_collapsed("profile"));
+   assert!(
+      h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE))
+         .is_empty()
+   );
 }
 
 #[test]

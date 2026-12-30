@@ -60,6 +60,28 @@ pub struct ChannelListCollapseSettings {
         ]
    )]
    pub shortcut_message_input: String,
+   #[setting(
+      key = "showProfileButton",
+      label = "User Profile Button",
+      description = "Show a button in the channel header that hides and shows user profile popouts",
+      default = true
+   )]
+   pub show_profile:           bool,
+   #[setting(
+      key = "shortcutProfile",
+      label = "User Profile Shortcut",
+      description = "Key combination that hides and shows user profile popouts",
+      default = "off",
+      options = [
+            ("Off", "off"),
+            ("F8", "f8"),
+            ("F9", "f9"),
+            ("F10", "f10"),
+            ("F11", "f11"),
+            ("F12", "f12"),
+        ]
+   )]
+   pub shortcut_profile:       String,
 }
 
 impl ChannelListCollapseSettings {
@@ -67,6 +89,7 @@ impl ChannelListCollapseSettings {
    pub fn show_button_for(&self, panel_id: &str) -> bool {
       match panel_id {
          "message-input" => self.show_message_input,
+         "profile" => self.show_profile,
          _ => false,
       }
    }
@@ -75,6 +98,7 @@ impl ChannelListCollapseSettings {
    pub fn panel_shortcut(&self, panel_id: &str) -> Option<&str> {
       match panel_id {
          "message-input" => Some(self.shortcut_message_input.as_str()),
+         "profile" => Some(self.shortcut_profile.as_str()),
          _ => None,
       }
    }

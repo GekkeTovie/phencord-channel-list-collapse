@@ -1,9 +1,9 @@
 //! Panel registry, UI targets, store helpers and keybind chords.
 //!
 //! The panel table describes all eleven BetterDiscord CollapsibleUI panels.
-//! Only the panels that the live spike proved can shrink the layout with
-//! Phencord 0.3.16 are supported this round: the channel list (host column
-//! collapse) and the message input. The others are kept in
+//! Only the panels that the live tests proved work with Phencord 0.3.16 are
+//! supported: the channel list (host column collapse), the message input and
+//! the user profile popout. The others are kept in
 //! the table with `supported = false` so the host-needed list and the store
 //! whitelist stay in one place. See `docs/COLLAPSIBLE-UI-PLAN.md`.
 
@@ -50,6 +50,7 @@ pub const TARGET_DISCOVER_NAV: u16 = 4;
 pub const TARGET_CHANNEL_SIDEBAR: u16 = 5;
 pub const TARGET_USER_PANELS_HOST: u16 = 6;
 pub const TARGET_MESSAGE_INPUT: u16 = 7;
+pub const TARGET_PROFILE: u16 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelScope {
@@ -133,7 +134,7 @@ pub const PANELS: &[Panel] = &[
       "toggle_profile",
       "User",
       Some(PROFILE_POPOUT_ID),
-      false,
+      true,
    ),
    global_panel(
       "message-input",
@@ -235,6 +236,7 @@ pub fn collapse_targets() -> Vec<UiTarget> {
       id(CHANNEL_SIDEBAR_ID),
       id(USER_PANELS_HOST_ID),
       id(COMPOSER_AREA_ID),
+      id(PROFILE_POPOUT_ID),
    ]
 }
 
@@ -242,6 +244,7 @@ pub fn collapse_targets() -> Vec<UiTarget> {
 pub fn panel_for_target_idx(idx: u16) -> Option<&'static str> {
    match idx {
       TARGET_MESSAGE_INPUT => Some("message-input"),
+      TARGET_PROFILE => Some("profile"),
       _ => None,
    }
 }

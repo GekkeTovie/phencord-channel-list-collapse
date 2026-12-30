@@ -1,9 +1,9 @@
 //! `ChannelListCollapse` ABI v2 WASM Component plugin for Phencord.
 //!
-//! Collapses the channel list of a server and the message input with buttons
-//! in the channel header or key combinations, and remembers the choices in the
-//! plugin's own store. The other CollapsibleUI panels are recorded as host
-//! needed in `docs/COLLAPSIBLE-UI-PLAN.md`.
+//! Collapses the channel list of a server, the message input and user profile
+//! popouts with buttons in the channel header or key combinations, and
+//! remembers the choices in the plugin's own store. The other CollapsibleUI
+//! panels are recorded as host needed in `docs/COLLAPSIBLE-UI-PLAN.md`.
 
 #![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]
 #![deny(unsafe_code)]
@@ -67,7 +67,7 @@ pub fn toggle_button(collapsed: bool) -> UiElement {
 #[phencord_sdk::plugin_v2(
     id = "channelListCollapse",
     name = "ChannelListCollapse",
-    description = "Collapses the channel list of a server and the message input with buttons or shortcuts, and remembers the channel list choice for each server",
+    description = "Collapses the channel list of a server, the message input and user profile popouts with buttons or shortcuts, and remembers the channel list choice for each server",
     authors = ["GekkeTovie"],
     tags = ["Appearance", "Servers", "Shortcuts"],
     default_enabled = false,

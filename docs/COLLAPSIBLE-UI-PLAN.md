@@ -1,27 +1,73 @@
 # CollapsibleUI plan and panel matrix
 
-This document records the phase 0 spike and the panel matrix for extending
-ChannelListCollapse toward BetterDiscord's CollapsibleUI. The work targets
-Phencord 0.3.16 (Phoenix 2.0.102204) with the existing ABI v2 plugin APIs.
-No new host imports or host changes were added.
+This document records the panel matrix for extending ChannelListCollapse
+toward BetterDiscord's CollapsibleUI. The work targets Phencord 0.3.16
+(Phoenix 2.0.102204) with the existing ABI v2 plugin APIs. No new host imports
+or host changes were added.
 
-## What the live spike proved
+## What the live tests proved
 
-- **`UiOp::Hide` hides a node but does not always reclaim its layout.** Hiding
-  `composer-area` removes the message input and lets the message list expand to
-  the bottom. Hiding side panels (`member-list-aside`, `rail-nav`,
-  `user-panels-host`, `search-results-panel`) leaves an empty strip where the
-  panel was. Hiding `title-bar` leaves the bar height.
+Round 1 (phase 0-2) and round 2 (retry of the host-needed panels) used a
+temporary probe plugin on the Windows Phencord 0.3.16 build. The probe logged
+real `UiNodeSnapshot` rows, tested every layout `UiOp` in the SDK, and took
+screenshots with the probe disabled, with single targets hidden, with ancestors
+hidden at depth 1-4, and with children removed.
+
+SDK layout surface in 0.3.16 (`UiLeafTarget`, `UiTarget`, `UiOp`):
+
+- Targets: `Id`, `IdPrefix`, `Automation`, `AutomationPrefix`,
+  `IdOrAutomation`, `IdOrAutomationPrefix`, `Label`, `ParentOf(child, depth
+  1..4)`, `Within(leaf)`. At most 32 targets per plugin.
+- Ops: `Hide`, `RemoveChild(u32)`, `PushElement`, `InsertElement`,
+  `AttachClick`, `AttachMouseDown`, `AttachRightClick`.
+- The only host call that changes layout geometry is
+  `set-sidebar-collapsed(collapsed: bool)` in `host-ui-tap`.
+
+Findings:
+
+- **`UiOp::Hide` hides a node, but only collapses layout when the node owns
+  in-flow size.** Hiding `composer-area` lets the message list grow to the
+  bottom. Hiding `profile-popout` removes the whole floating overlay and the
+  chat underneath stays usable. Hiding side panels (`member-list-aside`,
+  `rail-nav`, `user-panels-host`, `search-results-panel`) removes their content
+  but the parent keeps the same width: an empty strip stays and the chat does
+  not grow (measured on screenshots: composer right edge and welcome card stay
+  in place when the member list is hidden). Hiding `title-bar` showed no
+  visible change on the live build.
+- **`RemoveChild` does not reclaim space.** Sending `RemoveChild(0)` up to
+  `child_count` times on `rail-nav`, `title-bar` and `user-panels-host` showed
+  no visible layout change. On `member-list-aside` it emptied a few rows, but
+  the strip stayed.
+- **`UiTarget::ParentOf` is unsafe for these panels.** Depth 1 to 4 on
+  `rail-nav`, `title-bar` and `member-list-aside` matched broad anonymous
+  ancestors (`rail-list`, `app-title`, `workspace`, `root`, `chat-typing-guild`
+  and unnamed wrappers). Hiding depth 1 on `rail-nav` blanked the whole app
+  content under the title bar; depth 1 and 2 on `member-list-aside` blanked the
+  main area and the sidebar; depth 2 and 3 on `title-bar` blanked the whole
+  app. Depth 3/4 or `root` sometimes had no effect. Parent matching is throttled
+  and learns keys from other nodes, so it can hit unrelated containers. Not
+  used.
 - **`DynamicTheme` / `set_css` accepts CSS but does not apply element rules on
-  0.3.16.** A probe plugin with the `DynamicTheme` grant called
-  `set_css("#member-list-aside { display: none; } ...")`; the host logged
-  `result=Ok(())` and the panels stayed visible. The 0.3.16 theme parser only
-  compiles semantic color tokens, not element rules. The plugin still adds the
-  grant and generates registry CSS with `clear_css()` on disable, but this is
-  not a working hide mechanism on 0.3.16.
-- **`UiTarget::ParentOf` is unsafe for these panels.** Depth 1 matched broad
-  anonymous ancestors (for example `rail-list`, `chat-typing-guild`) and hid
-  the whole app body. It was reverted and is not used.
+  0.3.16.** A probe with the `DynamicTheme` grant called `set_css` on
+  `#member-list-aside`, `#composer-area`, `#rail-nav` and `#title-bar`; the host
+  logged `Ok(())` and nothing hid. The 0.3.16 theme parser only compiles
+  semantic color tokens, not element rules. The plugin still adds the grant and
+  generates registry CSS with `clear_css()` on disable, but this is not a
+  working hide mechanism on 0.3.16.
+- **Snapshots in all reached contexts.** Server view (members visible,
+  `#announcements`, `#do-not-type`), DM view, search filter popup, search
+  results panel, profile popout (loading and loaded), voice/user footer, title
+  bar and server rail were inspected. Prefix dumps in `UiTarget::IdPrefix` did
+  not report the channel-view nodes (only rail/title/footer nodes); explicit
+  `Id` watch targets did match them. Search results: `search-results-panel`
+  (label `Zoekresultaten`, 5 children) with inner `search-results` (2
+  children). Profile popout: `profile-popout` (loading and loaded), inner
+  `profile`, `profile-loading`, ancestors `overlay#0 > overlay-dialog#0`.
+  Voice footer: `user-panels-host` > `user-panels` > `account-row` >
+  `account-output-pair` > ... and `vu-row#<user>` / `voice-user-name-leaf`
+  inside the active call panel.
+- **`RemoveChild` index removal is visible but not a layout control.** Only
+  `member-list-aside` showed removed rows; no panel moved or grew.
 - **Presence tracking must be permanent for the session.** Frame-based expiry
   dropped static panels and popouts; once a tapped target is seen it stays
   known for the session.
@@ -29,29 +75,54 @@ No new host imports or host changes were added.
   on 0.3.16 shrinks the whole sidebar column on Windows; `channel-list-box`
   and `user-panels-host` remain observe/hide targets for `Channel list only`.
   The channel list and `channel-header` stay observable.
+- **User profile popout now works as an overlay panel.** `Hide` on
+  `profile-popout` removes the entire popout with no blank strip. A click
+  outside (for example on a channel) still reached the chat view; the hidden
+  popout did not block the next channel switch. When a profile was opened while
+  the stored state held `profile`, the popout stayed hidden; toggling the header
+  button off and opening a profile showed it again. Clicking the header button
+  while a popout is open counts as an outside click and dismisses that popout;
+  the button flips the setting for the next profile open rather than reopening
+  the dismissed popout.
 
 ## Panel matrix
 
 | # | BetterDiscord panel | Phencord status | Live ids / ancestors seen | Mechanism | Risk | In this round |
 |---|---|---|---|---|---|---|
-| 1 | Server List | host needed | `rail-nav` matched; hide left ~75 px empty left strip. `ParentOf` hit app root and blanked the app. | `Hide` only; no column reclaim | High: parent is app body | No |
+| 1 | Server List | host needed | `rail-nav` (9 children, nearest `app-body`), `rail`, favorites/home/udm/guild rows under `rail-list` | `Hide` does nothing visible (round 1 left ~75 px strip); `RemoveChild` on all children no visible change; `ParentOf(rail-nav, 1..4)` hid the whole app at depth 1 and did nothing at 2-4 | High: rail is the only server switcher | No |
 | 2 | Channel List | **works** | `channel-header`, `channel-list-box`, `channel-sidebar-resize`, `user-panels-host`; guards `dm-list-box`, `favorites-list-box`, `discover-nav` | Host `set_sidebar_collapsed` (whole column) or `Hide` on `channel-list-box` (list only) | Low on Windows 0.3.16; existing fallback | Yes, regression kept |
-| 3 | Members List | host needed | `member-list-aside` matched; hide leaves ~250 px blank right strip | `Hide` only | Medium: needs member pane width hook | No |
-| 4 | User Profile | host needed | `profile-popout` matched; hide removes popout visually, but header button click counts as outside-click and dismisses it; reopen unreliable | `Hide`, no stable toggle while popout open | High: button dismisses target | No |
+| 3 | Members List | host needed | `member-list-aside` (2 children, label `Ledenlijst voor ...`, nearest `app-body`, ancestors `_ > _`) | `Hide` removes list content, chat keeps narrow width and ~250 px blank strip stays; `RemoveChild` empties a few rows, strip stays; `ParentOf` depth 1 blanked main area, depth 2 blanked almost whole app, depth 3/4 no effect | Medium: needs member pane width hook | No |
+| 4 | User Profile | **works** | `profile-popout` (label `Profiel van ...`, 5-6 children, ancestors `overlay#0 > overlay-dialog#0`), inner `profile`, `profile-loading#<user>` | `UiOp::Hide` on `profile-popout` removes the whole overlay; no strip; clicks pass to the chat; header button, show setting, shortcut setting, active state and `collapsed_panels` entry verified live | Low for hiding; button click dismisses an open popout by design of outside-click | Yes |
 | 5 | Message Input | **works** | `composer-area` matched; hide removes input and message list expands to bottom | `UiOp::Hide` | Low: verified live via button and `F9` | Yes |
-| 6 | Window Bar | host needed | `title-bar` matched; hide removes title text but bar height stays. Adding `window-controls` still leaves top strip/height and would hide window controls. | `Hide` only | High: window controls; no reclaim | No |
-| 7 | Call Window | host needed | Voice view tested; `voice-bar` / `call-view` did not match a stable own container | None found | Medium: needs id or host hook | No |
-| 8 | User Area | host needed | `user-panels-host` matched; hide removes content but sidebar footer space stays | `Hide` only | Medium: same footer strip | No |
-| 9 | Search Panel | host needed | `search-results-panel` matched; hide removes results but leaves ~427 px blank right strip | `Hide` only | Medium: needs search pane width hook | No |
-| 10 | Forum Popout | host needed | Forum channel tested; `forum-body` / `forum-page` did not match | None found | Medium: needs stable id | No |
-| 11 | Activity Panel | host needed | No stable own container found in the live probe | None found | Medium: needs stable id | No |
+| 6 | Window Bar | host needed | `title-bar` (5 children, nearest `app-title`), `app-title`, `window-controls` (root child) | `Hide` no visible change on live build; `RemoveChild` on title-bar children no visible change; `ParentOf` depth 1 (`app-title`) no effect, depth 2 blanked whole app content, depth 3 (`workspace`) blanked app, depth 4 (`root`) no effect; hiding window controls loses minimize/close and the strip stays | High: window controls and drag region | No |
+| 7 | Call Window | host needed | No stable own container found. Active call panel shows `vu-row#<user>`, `voice-user-name-leaf`; round 1 tried `voice-bar` / `call-view`, no match | `Hide` and `RemoveChild` need a stable node; opening the call view was not done again while a call was active | Medium: needs stable id or host hook | No |
+| 8 | User Area | host needed | `user-panels-host` (1 child, nearest `app-body`), `user-panels`, `account-row`, `account-output-pair` | `Hide` removes voice/user controls but the sidebar footer strip stays; `RemoveChild` on the single child no visible change; `ParentOf` not used (too broad in round 1) | Medium: same footer strip | No |
+| 9 | Search Panel | host needed | `search-results-panel` (5 children, label `Zoekresultaten`, nearest `app-body`), inner `search-results` (2 children); Ctrl+F opens a filter popup, Enter opens results | `Hide` on `search-results-panel` removes results but chat keeps its narrow width and ~427 px blank right strip stays | Medium: needs search pane width hook | No |
+| 10 | Forum Popout | host needed | Round 1 tested forum view: `forum-body` / `forum-page` did not match; no forum channel opened in round 2 | No stable own container found; `Hide`/`RemoveChild` have no target | Medium: needs stable id | No |
+| 11 | Activity Panel | host needed | No stable own container found; activity content only seen inside `profile-popout` | No stable own container found; `Hide`/`RemoveChild` have no target | Medium: needs stable id or host hook | No |
 
-Screenshots from the spike are kept outside this repository (they show private
-Discord content), in `%LOCALAPPDATA%`'s temp folder on the test machine:
-`ui5` (members strip), `ui8` (rail strip), `ui9` (user area footer), `ui18` /
-`ui19` (profile popout), `ui22` (search strip), `ui25` (message input reclaim),
-`ui26` / `ui27` (window bar), `ui_css_probe` (`set_css` ignored),
-`final1`-`final10` and `final_narrow` (final build live checks).
+## Host hooks proposed upstream
+
+Each hook should be a host call that removes the panel's layout size, or a
+stable documented node whose width/height the host owns. Names are proposals,
+not existing API.
+
+| Panel | Proposed host hook | What it must do |
+|---|---|---|
+| Server List | `set_rail_collapsed(collapsed: bool)` in `host-ui-tap` | Give the rail column zero width and gate its boundary spacing/resize, like `set-sidebar-collapsed` does for the sidebar. |
+| Members List | `set_member_list_collapsed(collapsed: bool)` | Collapse the member pane column so the chat container widens by that width. |
+| Window Bar | `set_window_bar_collapsed(collapsed: bool)` | Give the title bar zero height, keep the drag region and the minimize/maximize/close controls reachable (or provide a separate controls-only strip). |
+| Call Window | Stable id (for example `call-window`) on the call view root, or `set_call_window_collapsed(collapsed: bool)` | Let a plugin match the call view and give it zero size in the voice layout. |
+| User Area | `set_user_area_collapsed(collapsed: bool)` | Collapse the sidebar footer height so the channel list grows down to the bottom. |
+| Search Panel | `set_search_panel_collapsed(collapsed: bool)` | Collapse the search results pane column so the chat widens. |
+| Forum Popout | Stable id (for example `forum-popout`) on the forum popout root, or `set_forum_popout_collapsed(collapsed: bool)` | Give the forum popout a stable match target and a way to remove its pane width. |
+| Activity Panel | Stable id (for example `activity-panel`) on the activity panel root, or `set_activity_panel_collapsed(collapsed: bool)` | Give the activity panel a stable match target and a way to remove its layout size. |
+
+A generic alternative for all eight: a host layout call such as
+`set_panel_collapsed(panel: UiPanel, collapsed: bool)` where the host maps each
+`UiPanel` to the layout container that owns its width or height. That avoids
+one hook per panel and keeps the width logic inside the host, next to the
+existing sidebar collapse.
 
 ## Implemented design
 
@@ -59,23 +130,24 @@ Discord content), in `%LOCALAPPDATA%`'s temp folder on the test machine:
   id, icon, tested hide id, scope (`PerServer` / `Global`), default state and
   `supported`. Unsupported panels stay in the table as the "host needed" list
   and are excluded from targets, buttons, store whitelist and CSS.
-- **Supported panels this round**: `channel-list` (per server, existing store
-  key `collapsed_guilds`, host column collapse unchanged) and `message-input`
-  (global, new store key `collapsed_panels`, whitelist + bound of 16).
+- **Supported panels**: `channel-list` (per server, existing store key
+  `collapsed_guilds`, host column collapse unchanged), `message-input` and
+  `profile` (global, new store key `collapsed_panels`, whitelist + bound of 16).
 - **Settings**: the three original channel-list settings keep their keys,
-  labels and values. New: `showMessageInputButton` (default on) and
-  `shortcutMessageInput` (off / F9 / F10 / F11 / F12, default off).
-- **Header buttons**: channel list chevron and message input button
-  (`PencilSparkle`) with "Hide ..." / "Show ..." tooltips and active state.
-  Only targets seen this session get a button. The header stays usable at the
-  smallest window width tested.
-- **Shortcuts**: existing channel-list chord first, then message input; chords
-  are de-duplicated and capped at 8 by `collect_keybinds` / `set_keybinds`.
-- **Dynamic CSS**: generated from the registry for collapsed supported panels,
-  `clear_css()` on disable, at most one warning line if the host refuses it.
-  On 0.3.16 the rules are accepted but ignored by the host parser; hiding still
-  works through `UiOp::Hide` for the message input and host collapse for the
-  channel list.
+  labels and values. New: `showMessageInputButton`, `shortcutMessageInput`,
+  `showProfileButton` (default on) and `shortcutProfile` (off / F8-F12,
+  default off).
+- **Header buttons**: channel list chevron, message input button
+  (`PencilSparkle`) and user profile button (`User`) with "Hide ..." / "Show
+  ..." tooltips and active state. Only targets seen this session get a button.
+- **Shortcuts**: existing channel-list chord first, then message input, then
+  user profile; chords are de-duplicated and capped at 8 by
+  `collect_keybinds` / `set_keybinds`.
+- **Dynamic CSS**: generated from the registry for collapsed supported panels
+  (`#channel-list-box`, `#composer-area`, `#profile-popout`), `clear_css()` on
+  disable, at most one warning line if the host refuses it. On 0.3.16 the rules
+  are accepted but ignored by the host parser; hiding works through
+  `UiOp::Hide` and host collapse.
 - **Disable**: clears CSS, releases host sidebar collapse, empties UI targets
   and keybinds.
 
@@ -86,8 +158,15 @@ Discord content), in `%LOCALAPPDATA%`'s temp folder on the test machine:
 - Auto-collapse by window size, per-panel resize, floating panels, conditional
   collapse and transitions need window/layout or drag information the plugin
   API does not expose. They need host work.
-- The nine "host needed" panels need either stable layout containers that
-  reclaim space when hidden or native host hooks (width/collapse for members,
-  rail, user area, search results; a safe window-bar and profile popout toggle;
-  call, forum and activity containers). Those hooks belong in a separate
-  upstream PR with the host, not in this plugin-only round.
+- The eight remaining "host needed" panels need either stable layout containers
+  that reclaim space when hidden or the native host hooks listed above. Those
+  hooks belong in a separate upstream PR with the host, not in this
+  plugin-only round.
+
+Screenshots from the live checks are kept outside this repository (they show
+private Discord content), in the system temp folder on the test machine:
+round 1 `ui5`, `ui8`, `ui9`, `ui18`/`ui19`, `ui22`, `ui25`, `ui26`/`ui27`,
+`ui_css_probe`, `final1`-`final10`, `final_narrow`; round 2 probe snapshots
+(`v_none`, `v_member-list-aside`, `v_channel-list-box`, `v_user-panels-host`,
+`s_hide_panel`, `p_rail-nav_*`, `pm_*`, `rc_*`, `p_hide`, `ph3`) and final
+live checks (`live3`-`live7`, `head3r`, `head6`).
