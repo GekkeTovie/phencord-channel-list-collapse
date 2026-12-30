@@ -35,14 +35,22 @@ use phencord_sdk::{
 pub use registry::*;
 pub use settings::ChannelListCollapseSettings;
 
-fn icon_button(action_id: &str, icon: &str, noun: &str, collapsed: bool) -> UiLeafElement {
+fn icon_button(
+   action_id: &str,
+   icon: &str,
+   noun: &str,
+   collapsed: bool,
+   shortcut: Option<&str>,
+) -> UiLeafElement {
+   let action = if collapsed { "Show" } else { "Hide" };
+   let tooltip = match shortcut {
+      Some(keys) => format!("{action} {noun} ({keys})"),
+      None => format!("{action} {noun}"),
+   };
    UiLeafElement::IconButton(UiIconButtonSpec {
       action_id:    action_id.to_owned(),
       icon_name:    icon.to_owned(),
-      tooltip:      Some(format!(
-         "{} {noun}",
-         if collapsed { "Show" } else { "Hide" }
-      )),
+      tooltip:      Some(tooltip),
       target_id:    None,
       payload_json: None,
       color:        None,
@@ -61,6 +69,7 @@ pub fn toggle_button(collapsed: bool) -> UiElement {
       },
       "channel list",
       collapsed,
+      None,
    ))
 }
 
@@ -241,6 +250,7 @@ impl ChannelListCollapse {
             },
             "channel list",
             collapsed,
+            shortcut_label(&settings.shortcut),
          ));
       }
       for panel in PANELS {
@@ -256,6 +266,7 @@ impl ChannelListCollapse {
             panel.icon,
             &panel.name.to_ascii_lowercase(),
             collapsed,
+            settings.panel_shortcut(panel.id).and_then(shortcut_label),
          ));
       }
       buttons

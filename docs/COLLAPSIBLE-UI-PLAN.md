@@ -124,6 +124,29 @@ A generic alternative for all eight: a host layout call such as
 one hook per panel and keeps the width logic inside the host, next to the
 existing sidebar collapse.
 
+## Round 3 and 4 upstream proposal
+
+The full host-hook proposal is in
+[UPSTREAM-PANEL-COLLAPSE-PROPOSAL.md](UPSTREAM-PANEL-COLLAPSE-PROPOSAL.md).
+It contains the round 4 panel/function matrix, the `Ctrl+Shift` hotkey family,
+the migrated old values, and the missing-items list split into plugin-only and
+host-needed. The post-ready issue text (title, body, label suggestion; not
+posted) is in
+[upstream-issue-panel-collapse.md](upstream-issue-panel-collapse.md).
+
+- **Locally ready:** three panels work on Phencord 0.3.16 with the existing
+  API (Channel List via `set_sidebar_collapsed`/`Hide`, Message Input via
+  `Hide` on `composer-area`, User Profile via `Hide` on `profile-popout` with
+  header button, shortcut and `collapsed_panels: "profile"`). Settings,
+  keybinds, store and the 29 tests are complete; nothing pushes or posts
+  upstream.
+- **Waiting on host:** the eight host-needed panels (Server List, Members
+  List, Window Bar, Call Window, User Area, Search Panel, Forum Popout,
+  Activity Panel) and phase 3 (hover-expand/auto-collapse), nine items in
+  total. They need either the generic `set-panel-collapsed(panel-kind, bool)`
+  call in `host-ui-tap`, stable IDs for the three panels without a container,
+  or CSS/layout-size support for phase 3.
+
 ## Implemented design
 
 - **Registry** (`src/registry.rs`): one record per panel with id, name, action
@@ -133,15 +156,25 @@ existing sidebar collapse.
 - **Supported panels**: `channel-list` (per server, existing store key
   `collapsed_guilds`, host column collapse unchanged), `message-input` and
   `profile` (global, new store key `collapsed_panels`, whitelist + bound of 16).
-- **Settings**: the three original channel-list settings keep their keys,
-  labels and values. New: `showMessageInputButton`, `shortcutMessageInput`,
-  `showProfileButton` (default on) and `shortcutProfile` (off / F8-F12,
-  default off).
+- **Settings** (round 4): all seven keys keep their old values. Labels are
+  short with one icon glyph (`▾ Channel list`, `✎ Message input`, `◉ Profile
+  popout`, `⌨ ...`, `◧ Collapse target`) and short helper lines. The shortcut
+  selects show readable names such as `Ctrl+Shift+Backspace`. New keys from
+  round 2 stay: `showMessageInputButton`, `shortcutMessageInput`,
+  `showProfileButton` and `shortcutProfile`.
+- **Keybind family** (round 4): every shortcut starts with `Ctrl+Shift`. Shared
+  choices are Off, `Ctrl+Shift+Backspace`, `Ctrl+Shift+Delete`,
+  `Ctrl+Shift+Enter`, `Ctrl+Shift+Tab`, and `Ctrl+Shift+F8` to `Ctrl+Shift+F12`.
+  Defaults are `Ctrl+Shift+Backspace` (channel list), `Ctrl+Shift+F9` (message
+  input) and `Ctrl+Shift+F10` (profile popout). Old values `f8` to `f12` map to
+  `Ctrl+Shift+F8` to `Ctrl+Shift+F12`, `ctrl-alt-backspace` maps to
+  `Ctrl+Shift+Backspace`, and `off` stays off.
 - **Header buttons**: channel list chevron, message input button
   (`PencilSparkle`) and user profile button (`User`) with "Hide ..." / "Show
-  ..." tooltips and active state. Only targets seen this session get a button.
-- **Shortcuts**: existing channel-list chord first, then message input, then
-  user profile; chords are de-duplicated and capped at 8 by
+  ..." tooltips, the active shortcut in parentheses, and active state. Only
+  targets seen this session get a button.
+- **Shortcuts**: channel-list chord first, then profile and message input in
+  panel order; chords are de-duplicated and capped at 8 by
   `collect_keybinds` / `set_keybinds`.
 - **Dynamic CSS**: generated from the registry for collapsed supported panels
   (`#channel-list-box`, `#composer-area`, `#profile-popout`), `clear_css()` on
@@ -170,3 +203,14 @@ round 1 `ui5`, `ui8`, `ui9`, `ui18`/`ui19`, `ui22`, `ui25`, `ui26`/`ui27`,
 (`v_none`, `v_member-list-aside`, `v_channel-list-box`, `v_user-panels-host`,
 `s_hide_panel`, `p_rail-nav_*`, `pm_*`, `rc_*`, `p_hide`, `ph3`) and final
 live checks (`live3`-`live7`, `head3r`, `head6`).
+
+Round 4 live check with the final build on 2026-12-30 (Phencord 0.3.16):
+config modal labels and shortcut dropdown were viewed; selecting
+`Ctrl+Shift+Delete` persisted to `config.json` and toggled the sidebar;
+`Ctrl+Shift+Backspace`, `Ctrl+Shift+F9` and `Ctrl+Shift+F10` toggled their
+panels; header buttons toggled all three; `collapsed_guilds` and
+`collapsed_panels` changed as expected; config and store were restored from the
+pre-test backup. Round 4 screenshots: `r4_config_modal`, `r4_shortcut_dropdown`,
+`r4_channel_*`, `r4_message_*`, `r4_profile_*` in the temp `probe_tools`
+folder. The native hover tooltip was not captured live; its text is covered by
+the unit tests.

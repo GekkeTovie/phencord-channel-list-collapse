@@ -7,6 +7,7 @@ use phencord_sdk::{
    KeyModifiers,
    KeybindEvent,
    LogLevel,
+   SettingKind,
    SettingValue,
    Settings,
    UiActionEvent,
@@ -193,10 +194,21 @@ fn enable_registers_targets_keybind_and_probes_host_hooks() {
    let mut h = TestHarnessV2::<ChannelListCollapse>::new();
    h.enable().unwrap();
    assert_eq!(h.host().ui_targets, collapse_targets());
-   assert_eq!(h.host().keybinds, vec![KeyChord {
-      key:       ChordKey::Backspace,
-      modifiers: KeyModifiers::CTRL | KeyModifiers::SHIFT,
-   },]);
+   let ctrl_shift = KeyModifiers::CTRL | KeyModifiers::SHIFT;
+   assert_eq!(h.host().keybinds, vec![
+      KeyChord {
+         key:       ChordKey::Backspace,
+         modifiers: ctrl_shift,
+      },
+      KeyChord {
+         key:       ChordKey::F10,
+         modifiers: ctrl_shift,
+      },
+      KeyChord {
+         key:       ChordKey::F9,
+         modifiers: ctrl_shift,
+      },
+   ]);
    // `apply_enable` must probe the host with `set_sidebar_collapsed(false)` so
    // hook availability is known before any click.
    assert_eq!(h.host().sidebar_collapse_calls, vec![false]);
@@ -217,14 +229,14 @@ fn the_button_collapses_and_opens_the_channel_list_of_one_server() {
    // Open: button offers to hide, nothing is hidden yet.
    assert_eq!(
       button_tooltip(&header_ops(&mut h)),
-      Some("Hide channel list".to_owned())
+      Some("Hide channel list (Ctrl+Shift+Backspace)".to_owned())
    );
    assert_fully_open(&mut h);
 
    h.dispatch_ui_action(&toggle_action());
    assert_eq!(
       button_tooltip(&header_ops(&mut h)),
-      Some("Show channel list".to_owned())
+      Some("Show channel list (Ctrl+Shift+Backspace)".to_owned())
    );
    assert_host_collapsed(&mut h);
 
@@ -233,7 +245,7 @@ fn the_button_collapses_and_opens_the_channel_list_of_one_server() {
    assert_fully_open(&mut h);
    assert_eq!(
       button_tooltip(&header_ops(&mut h)),
-      Some("Hide channel list".to_owned())
+      Some("Hide channel list (Ctrl+Shift+Backspace)".to_owned())
    );
 
    // Going back to the first server shows it collapsed again.
@@ -286,7 +298,7 @@ fn switching_from_a_collapsed_server_to_an_open_one_and_back_updates_active_guil
    assert_fully_open(&mut h);
    assert_eq!(
       button_tooltip(&header_ops(&mut h)),
-      Some("Hide channel list".to_owned())
+      Some("Hide channel list (Ctrl+Shift+Backspace)".to_owned())
    );
 
    // Toggling on server B must change server B's memory and leave server A
@@ -308,7 +320,7 @@ fn switching_from_a_collapsed_server_to_an_open_one_and_back_updates_active_guil
    assert_host_collapsed(&mut h);
    assert_eq!(
       button_tooltip(&header_ops(&mut h)),
-      Some("Show channel list".to_owned())
+      Some("Show channel list (Ctrl+Shift+Backspace)".to_owned())
    );
 
    // Switching from collapsed server A to DMs opens the column, and returning
@@ -399,7 +411,7 @@ fn switch_with_only_the_list_hidden(h: &mut TestHarnessV2<ChannelListCollapse>) 
    assert_fully_open(h);
    assert_eq!(
       button_tooltip(&header_ops(h)),
-      Some("Hide channel list".to_owned())
+      Some("Hide channel list (Ctrl+Shift+Backspace)".to_owned())
    );
 
    // Hidden from the first frame on, without the list flashing up.
@@ -504,17 +516,21 @@ fn the_shortcut_can_be_changed_or_turned_off() {
    open_server(&mut h, OWLS);
 
    h.set_setting("shortcut", SettingValue::String("f8".to_owned()));
-   assert_eq!(h.host().keybinds, vec![KeyChord {
+   let ctrl_shift = KeyModifiers::CTRL | KeyModifiers::SHIFT;
+   assert_eq!(h.host().keybinds[0], KeyChord {
       key:       ChordKey::F8,
-      modifiers: KeyModifiers::EMPTY,
-   },]);
+      modifiers: ctrl_shift,
+   });
 
    h.set_setting("shortcut", SettingValue::String("off".to_owned()));
-   assert!(h.host().keybinds.is_empty());
+   assert!(!h.host().keybinds.contains(&KeyChord {
+      key:       ChordKey::F8,
+      modifiers: ctrl_shift,
+   }));
    h.dispatch_keybind(&KeybindEvent {
       chord:         KeyChord {
          key:       ChordKey::F8,
-         modifiers: KeyModifiers::EMPTY,
+         modifiers: ctrl_shift,
       },
       gesture_token: 1,
    });
@@ -668,15 +684,15 @@ impl PanelIconCheck for Panel {
 }
 
 #[test]
-fn settings_defaults_keep_the_legacy_keys_and_off_panel_shortcuts() {
+fn settings_defaults_keep_the_legacy_keys_and_use_the_ctrl_shift_family() {
    let h = TestHarnessV2::<ChannelListCollapse>::new();
    let settings = ChannelListCollapseSettings::load(&h.host().v1);
    assert!(settings.show_button);
    assert_eq!(settings.collapse_target, "sidebar");
    assert_eq!(settings.shortcut, "ctrl-shift-backspace");
-   assert_eq!(settings.panel_shortcut("message-input"), Some("off"));
+   assert_eq!(settings.panel_shortcut("message-input"), Some("f9"));
    assert!(settings.show_button_for("message-input"));
-   assert_eq!(settings.panel_shortcut("profile"), Some("off"));
+   assert_eq!(settings.panel_shortcut("profile"), Some("f10"));
    assert!(settings.show_button_for("profile"));
    for id in [
       "server-list",
@@ -689,9 +705,72 @@ fn settings_defaults_keep_the_legacy_keys_and_off_panel_shortcuts() {
       assert!(!settings.show_button_for(id), "{id}");
    }
    let chords = collect_keybinds(&settings);
-   assert_eq!(chords, vec![chord_for("ctrl-shift-backspace").unwrap()]);
+   let ctrl_shift = KeyModifiers::CTRL | KeyModifiers::SHIFT;
+   assert_eq!(chords, vec![
+      KeyChord {
+         key:       ChordKey::Backspace,
+         modifiers: ctrl_shift,
+      },
+      KeyChord {
+         key:       ChordKey::F10,
+         modifiers: ctrl_shift,
+      },
+      KeyChord {
+         key:       ChordKey::F9,
+         modifiers: ctrl_shift,
+      },
+   ]);
    // Shortcut-capable panels plus the channel list fit in eight chords.
    assert!(chord_actions(&settings).len() <= MAX_KEYBINDS);
+}
+
+#[test]
+fn shortcut_options_are_readable_and_share_the_ctrl_shift_family() {
+   let schema = ChannelListCollapseSettings::schema();
+   for key in ["shortcut", "shortcutMessageInput", "shortcutProfile"] {
+      let def = schema.iter().find(|d| d.key == key).unwrap();
+      let SettingKind::Select(spec) = &def.kind else {
+         panic!("{key} is not a select");
+      };
+      assert!(spec.options.iter().any(|o| o.label == "Off"));
+      for option in &spec.options {
+         assert!(
+            option.label == "Off" || option.label.starts_with("Ctrl+Shift+"),
+            "{key}: {}",
+            option.label
+         );
+      }
+      assert!(spec.options.len() <= 10);
+   }
+   let ctrl_shift = KeyModifiers::CTRL | KeyModifiers::SHIFT;
+   for (legacy, key) in [
+      ("f8", ChordKey::F8),
+      ("f9", ChordKey::F9),
+      ("f10", ChordKey::F10),
+      ("f11", ChordKey::F11),
+      ("f12", ChordKey::F12),
+   ] {
+      assert_eq!(
+         chord_for(legacy),
+         Some(KeyChord {
+            key,
+            modifiers: ctrl_shift,
+         })
+      );
+   }
+   assert_eq!(
+      chord_for("ctrl-alt-backspace"),
+      Some(KeyChord {
+         key:       ChordKey::Backspace,
+         modifiers: ctrl_shift,
+      })
+   );
+   assert!(chord_for("off").is_none());
+   assert_eq!(shortcut_label("f9"), Some("Ctrl+Shift+F9"));
+   assert_eq!(
+      shortcut_label("ctrl-shift-delete"),
+      Some("Ctrl+Shift+Delete")
+   );
 }
 
 #[test]
@@ -726,7 +805,10 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
    let buttons = button_specs(&header_ops(&mut h));
    assert_eq!(buttons.len(), 1);
    assert_eq!(buttons[0].action_id, "toggle_message_input");
-   assert_eq!(buttons[0].tooltip.as_deref(), Some("Hide message input"));
+   assert_eq!(
+      buttons[0].tooltip.as_deref(),
+      Some("Hide message input (Ctrl+Shift+F9)")
+   );
    assert!(!buttons[0].active);
 
    h.dispatch_ui_action(&action("toggle_message_input"));
@@ -735,7 +817,10 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
       vec![UiOp::Hide]
    );
    let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(buttons[0].tooltip.as_deref(), Some("Show message input"));
+   assert_eq!(
+      buttons[0].tooltip.as_deref(),
+      Some("Show message input (Ctrl+Shift+F9)")
+   );
    assert!(buttons[0].active);
    assert!(h.plugin().is_panel_collapsed("message-input"));
    assert_eq!(
@@ -779,7 +864,10 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
    let buttons = button_specs(&header_ops(&mut h));
    assert_eq!(buttons.len(), 1);
    assert_eq!(buttons[0].action_id, "toggle_profile");
-   assert_eq!(buttons[0].tooltip.as_deref(), Some("Hide user profile"));
+   assert_eq!(
+      buttons[0].tooltip.as_deref(),
+      Some("Hide user profile (Ctrl+Shift+F10)")
+   );
    assert!(!buttons[0].active);
 
    h.dispatch_ui_action(&action("toggle_profile"));
@@ -788,7 +876,10 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
       vec![UiOp::Hide]
    );
    let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(buttons[0].tooltip.as_deref(), Some("Show user profile"));
+   assert_eq!(
+      buttons[0].tooltip.as_deref(),
+      Some("Show user profile (Ctrl+Shift+F10)")
+   );
    assert!(buttons[0].active);
    assert!(h.plugin().is_panel_collapsed("profile"));
    assert_eq!(
@@ -805,7 +896,7 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
    h.set_setting("shortcutProfile", SettingValue::String("f11".to_owned()));
    let f11 = chord_for("f11").unwrap();
    assert!(h.host().keybinds.contains(&f11));
-   assert_eq!(h.host().keybinds.len(), 2);
+   assert_eq!(h.host().keybinds.len(), 3);
    h.dispatch_keybind(&KeybindEvent {
       chord:         f11,
       gesture_token: 1,
@@ -894,6 +985,7 @@ fn panel_shortcuts_toggle_their_panel_and_duplicates_are_never_sent() {
       "shortcutMessageInput",
       SettingValue::String("f9".to_owned()),
    );
+   h.set_setting("shortcutProfile", SettingValue::String("off".to_owned()));
    let f9 = chord_for("f9").unwrap();
    let f8 = chord_for("f8").unwrap();
    assert_eq!(h.host().keybinds, vec![f8, f9]);

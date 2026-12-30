@@ -12,23 +12,27 @@ keeps the plugin source and a prebuilt copy of its WebAssembly file.
 - **Channel list button** in the channel header: "Hide channel list" / "Show
   channel list". It only shows while a server is open.
 - **Channel list shortcut** for the current server. The default is
-  `Ctrl+Shift+Backspace`; the settings also offer `Ctrl+Alt+Backspace`, `F8`
-  and Off.
+  `Ctrl+Shift+Backspace`; all shortcuts use the shared `Ctrl+Shift` family
+  (`Backspace`, `Delete`, `Enter`, `Tab`, `F8` to `F12`) or Off.
 - **Per-server memory**: each server remembers whether its channel list is
   collapsed, stored as `collapsed_guilds` (comma-separated server ids, at most
   512).
 - **Message input button** in the channel header: "Hide message input" / "Show
   message input", with an option to turn the button off.
-- **Message input shortcut**: Off by default; `F9`, `F10`, `F11` or `F12`.
-  Collapsing the input lets the message list use the full height.
+- **Message input shortcut**: `Ctrl+Shift+F9` by default; the same shared
+  `Ctrl+Shift` list or Off. Collapsing the input lets the message list use the
+  full height.
 - **User profile button** in the channel header: "Hide user profile" / "Show
   user profile". While collapsed, user profile popouts stay hidden when opened.
-- **User profile shortcut**: Off by default; `F8` to `F12`.
+- **User profile shortcut**: `Ctrl+Shift+F10` by default; the same shared
+  `Ctrl+Shift` list or Off. Old values `f8` to `f12` and
+  `ctrl-alt-backspace` keep working and map into the family.
 - **Global panel memory**: message input and user profile state is stored as
   `collapsed_panels` (validated whitelist, at most 16).
-- **Settings**: `Toggle Button`, `What to Collapse` (`Whole channel list
-  column` or `Channel list only`), `Toggle Shortcut`, `Message Input Button`,
-  `Message Input Shortcut`, `User Profile Button` and `User Profile Shortcut`.
+- **Settings**: short rows with one icon glyph and a helper line: `▾ Channel
+  list`, `◧ Collapse target` (`Whole sidebar` or `List only`), `⌨ Channel
+  list`, `✎ Message input`, `⌨ Message input`, `◉ Profile popout`, `⌨ Profile
+  popout`. Header tooltips also show the active shortcut.
 
 Direct messages, Favorites and Discover are never changed. The plugin uses no
 network access and asks for these permissions: `LocalStore`, `UiSurface`,
@@ -94,15 +98,15 @@ Open a server and click the chevron button in the channel header, or press
 button again to restore the sidebar. Choose **Channel list only** in the plugin
 settings if you want to keep the outer sidebar and user panel.
 
-Click the message input button in the header, or enable a message input shortcut
-and press it, to hide the input and give the message list the full height. Click
-or press again to bring the input back.
+Click the message input button in the header, or press its shortcut
+(`Ctrl+Shift+F9` by default), to hide the input and give the message list the
+full height. Click or press again to bring the input back.
 
-Click a member to open a profile, then click the user button in the header to
-hide profile popouts. Opening another profile keeps it hidden; click the button
-again and open a profile to see it. A click on the header button also closes a
-profile that is open at that moment, so turn the state off first, then open the
-profile again.
+Click a member to open a profile, then click the user button in the header or
+press its shortcut (`Ctrl+Shift+F10` by default) to hide profile popouts.
+Opening another profile keeps it hidden; click the button again and open a
+profile to see it. A click on the header button also closes a profile that is
+open at that moment, so turn the state off first, then open the profile again.
 
 ## Limitations
 
@@ -154,53 +158,62 @@ local paths or user name.
 
 ## Tests and live check
 
-- `cargo test`: 28 plugin tests passed (registry, targets, state parse/save,
-  toggles, keybind mapping and limit of 8, settings defaults, CSS generation and
-  fallback, disable clear, channel-list and profile regression).
+- `cargo test`: 29 plugin tests passed (registry, targets, state parse/save,
+  toggles, shared `Ctrl+Shift` family, legacy value mapping, readable labels,
+  tooltips with shortcut, keybind limit of 8, CSS generation and fallback,
+  disable clear, channel-list, message-input and profile regression).
 - `cargo clippy --all-targets -- -D warnings` and `cargo +nightly fmt -- --check`
   in this repository: passed.
 - Phencord checks on `0.3.16` (`0fc7405`): plugin crate `cargo test -p
-  phencord-plugin-channel-list-collapse` (28 passed), `cargo clippy -p
+  phencord-plugin-channel-list-collapse` (29 passed), `cargo clippy -p
   phencord-plugin-channel-list-collapse --all-targets -- -D warnings`, `cargo
   +nightly fmt -p phencord-plugin-channel-list-collapse -- --check`, `bash
-  scripts/check-file-lines.sh` and `python scripts/check_plugin_docs.py` passed;
-  `python scripts/test_site_docs.py` passed (4 tests). Full `cargo test
-  --workspace` did not finish within the 5 minute command limit on this Windows
-  machine, and `cargo +nightly fmt --all -- --check` reports CRLF newline style
-  in untouched workspace files (Windows checkout); workspace clippy was not
-  run.
-- Live check on Windows x86_64 with Phencord 0.3.16 (`0fc7405`, Phoenix
-  2.0.102204):
-  - Channel list: header chevron and `set_sidebar_collapsed` collapse the whole
-    sidebar; the chat spans from the rail to the right edge. Per-server store
-    worked (the checked server id was added/removed in `collapsed_guilds`).
-  - Message input: header button hid the composer and the message list expanded
-    to the bottom; `F9` (configured through `shortcutMessageInput`) hid and
-    reopened it; the state was saved in `collapsed_panels`.
-  - User profile: after opening a profile the user button appeared in the
-    header. Clicking it closed the open profile and stored
-    `collapsed_panels: "profile"`. Clicking the same member again kept the
-    popout hidden. Clicking the button off stored `collapsed_panels: ""`, and
-    the next profile opened visibly again. The hidden popout did not stop a
-    channel click from switching channels.
-  - Disable/enable: turning the plugin off restored the composer; turning it on
-    collapsed it again from the stored state.
-  - Narrow window: both earlier header buttons stayed visible and usable at the
-    smallest width the window allows (1096 px); the user profile button sits at
-    the far right of the header row and was usable at full size (narrow width
-    was not re-measured with three buttons this round).
-  - Probe: `set_css` returned `Ok(())` for element rules on member list,
-    composer, rail and title bar, and none of them hid (CSS ineffective on
-    0.3.16). `Hide`, `RemoveChild` and `ParentOf` tests are recorded in the plan
-    document; no `ParentOf` targets are used in the plugin.
-  - Logs: no plugin errors during the final live run after the probe was
-    disabled.
-- The rebuilt `dist/channel-list-collapse.wasm` (size 254572 bytes, sha256
-  `b27a4eb52ecf4ae285df5b16c823647bf5180c2142d770a8101eaba15e60208c`) was built
-  with path remapping and contains no local build paths or user name.
+  scripts/check-file-lines.sh`, `python scripts/check_plugin_docs.py` and
+  `python scripts/test_site_docs.py` passed. Full `cargo test --workspace` did
+  not finish within the 5 minute command limit on this Windows machine, and
+  `cargo +nightly fmt --all -- --check` reports CRLF newline style in untouched
+  workspace files (Windows checkout); workspace clippy was not run.
+- Round 4 live check on Windows x86_64 with Phencord 0.3.16 (`0fc7405`, Phoenix
+  2.0.102204), with the plugin loaded as an override from
+  `%LOCALAPPDATA%\Phencord\plugins\channel-list-collapse.wasm`:
+  - Settings modal: the ChannelListCollapse plugin card opened the config modal.
+    The rows showed the short icon labels (`▾ Channel list`, `◧ Collapse
+    target`, `⌨ Channel list`, `✎ Message input`, `⌨ Message input`, `◉ Profile
+    popout`, `⌨ Profile popout`). The shortcut dropdown listed `Off` and the
+    `Ctrl+Shift+...` choices. Selecting `Ctrl+Shift+Delete` wrote
+    `plugin_settings.channelListCollapse.shortcut: "ctrl-shift-delete"` to
+    `config.json`; pressing `Ctrl+Shift+Delete` then collapsed and reopened the
+    sidebar. After restoring the backup config, the default
+    `Ctrl+Shift+Backspace` also collapsed and reopened it.
+  - Channel list: header chevron collapsed the whole sidebar (chat spans from
+    the rail to the right edge) and opened it again. Both the default shortcut
+    and the changed shortcut added/removed the current server id in
+    `collapsed_guilds`.
+  - Message input: header button and `Ctrl+Shift+F9` both hid the composer and
+    let the message list fill the height; both again restored the composer.
+    Each change wrote `collapsed_panels: "message-input"` and then emptied it.
+  - User profile: opening a member profile showed the user button in the header.
+    `Ctrl+Shift+F10` hid the open popout (`collapsed_panels: "profile"`) and
+    showed it again on the next press (empty). The header button also hid it and
+    stored `profile`; pressing the button off cleared the store, and clicking
+    the member again opened the popout visibly. This matches the documented
+    button behaviour (the same click that turns hiding off cannot reopen a
+    popout it dismissed).
+  - Logs: hot reload synced with `active=4`, `rejected=0`, and no plugin errors.
+  - Tooltips: the shortcut text is covered by unit tests (`Hide channel list
+    (Ctrl+Shift+Backspace)`, `Hide message input (Ctrl+Shift+F9)`, `Hide user
+    profile (Ctrl+Shift+F10)`); a live hover screenshot of the native tooltip
+    was not captured.
+  - Config and store were restored to the pre-test backup afterwards.
+- The rebuilt `dist/channel-list-collapse.wasm` (size 259786 bytes, sha256
+  `01cb6fdcd3bd4cd43699bcfd688f387fffeec433521c5aa4ed19a47d4f8ba562`) was built
+  with path remapping and contains no local build paths or user name (0 matches
+  for `TovieIT`).
 - Screenshots from the live checks are kept outside this public repository
-  because they show private Discord chat content.
-- Not tested: Linux and macOS hosts.
+  because they show private Discord chat content (round 4 files `r4_*` in the
+  system temp `probe_tools` folder).
+- Not tested: Linux and macOS hosts; live native tooltips; and the eight
+  host-needed panels (no host support yet).
 
 ## Layout
 

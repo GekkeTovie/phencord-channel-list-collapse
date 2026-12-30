@@ -1,8 +1,9 @@
 //! Settings for ChannelListCollapse.
 //!
-//! The first three keys (`showButton`, `collapseTarget`, `shortcut`) are the
-//! original ChannelListCollapse settings and keep their labels and values.
-//! The other settings belong to the panels that work with the 0.3.16 API.
+//! The seven keys and their values stay compatible with earlier rounds. The
+//! shortcut options all use the Ctrl+Shift family. Legacy values (`f8` to
+//! `f12`, `ctrl-alt-backspace`, `off`) are still accepted or mapped by
+//! [`crate::registry::chord_for`] so an old config keeps working.
 
 use phencord_sdk::Settings;
 
@@ -10,75 +11,90 @@ use phencord_sdk::Settings;
 pub struct ChannelListCollapseSettings {
    #[setting(
       key = "showButton",
-      label = "Toggle Button",
-      description = "Show a button in the channel header that collapses and opens the channel list",
+      label = "▾ Channel list",
+      description = "Show the header button",
       default = true
    )]
    pub show_button:            bool,
    #[setting(
       key = "collapseTarget",
-      label = "What to Collapse",
-      description = "The whole channel list column, including the user panel, or the channel list itself",
+      label = "◧ Collapse target",
+      description = "Whole sidebar or list only",
       default = "sidebar",
       options = [
-            ("Whole channel list column", "sidebar"),
-            ("Channel list only", "channels"),
+            ("Whole sidebar", "sidebar"),
+            ("List only", "channels"),
         ]
    )]
    pub collapse_target:        String,
    #[setting(
       key = "shortcut",
-      label = "Toggle Shortcut",
-      description = "Key combination that collapses and opens the channel list in the current server",
+      label = "⌨ Channel list",
+      description = "Default: Ctrl+Shift+Backspace",
       default = "ctrl-shift-backspace",
       options = [
-            ("Ctrl+Shift+Backspace", "ctrl-shift-backspace"),
-            ("Ctrl+Alt+Backspace", "ctrl-alt-backspace"),
-            ("F8", "f8"),
             ("Off", "off"),
+            ("Ctrl+Shift+Backspace", "ctrl-shift-backspace"),
+            ("Ctrl+Shift+Delete", "ctrl-shift-delete"),
+            ("Ctrl+Shift+Enter", "ctrl-shift-enter"),
+            ("Ctrl+Shift+Tab", "ctrl-shift-tab"),
+            ("Ctrl+Shift+F8", "f8"),
+            ("Ctrl+Shift+F9", "f9"),
+            ("Ctrl+Shift+F10", "f10"),
+            ("Ctrl+Shift+F11", "f11"),
+            ("Ctrl+Shift+F12", "f12"),
         ]
    )]
    pub shortcut:               String,
    #[setting(
       key = "showMessageInputButton",
-      label = "Message Input Button",
-      description = "Show a button in the channel header that collapses and opens the message input",
+      label = "✎ Message input",
+      description = "Show the header button",
       default = true
    )]
    pub show_message_input:     bool,
    #[setting(
       key = "shortcutMessageInput",
-      label = "Message Input Shortcut",
-      description = "Key combination that collapses and opens the message input",
-      default = "off",
+      label = "⌨ Message input",
+      description = "Default: Ctrl+Shift+F9",
+      default = "f9",
       options = [
             ("Off", "off"),
-            ("F9", "f9"),
-            ("F10", "f10"),
-            ("F11", "f11"),
-            ("F12", "f12"),
+            ("Ctrl+Shift+Backspace", "ctrl-shift-backspace"),
+            ("Ctrl+Shift+Delete", "ctrl-shift-delete"),
+            ("Ctrl+Shift+Enter", "ctrl-shift-enter"),
+            ("Ctrl+Shift+Tab", "ctrl-shift-tab"),
+            ("Ctrl+Shift+F8", "f8"),
+            ("Ctrl+Shift+F9", "f9"),
+            ("Ctrl+Shift+F10", "f10"),
+            ("Ctrl+Shift+F11", "f11"),
+            ("Ctrl+Shift+F12", "f12"),
         ]
    )]
    pub shortcut_message_input: String,
    #[setting(
       key = "showProfileButton",
-      label = "User Profile Button",
-      description = "Show a button in the channel header that hides and shows user profile popouts",
+      label = "◉ Profile popout",
+      description = "Show the header button",
       default = true
    )]
    pub show_profile:           bool,
    #[setting(
       key = "shortcutProfile",
-      label = "User Profile Shortcut",
-      description = "Key combination that hides and shows user profile popouts",
-      default = "off",
+      label = "⌨ Profile popout",
+      description = "Default: Ctrl+Shift+F10",
+      default = "f10",
       options = [
             ("Off", "off"),
-            ("F8", "f8"),
-            ("F9", "f9"),
-            ("F10", "f10"),
-            ("F11", "f11"),
-            ("F12", "f12"),
+            ("Ctrl+Shift+Backspace", "ctrl-shift-backspace"),
+            ("Ctrl+Shift+Delete", "ctrl-shift-delete"),
+            ("Ctrl+Shift+Enter", "ctrl-shift-enter"),
+            ("Ctrl+Shift+Tab", "ctrl-shift-tab"),
+            ("Ctrl+Shift+F8", "f8"),
+            ("Ctrl+Shift+F9", "f9"),
+            ("Ctrl+Shift+F10", "f10"),
+            ("Ctrl+Shift+F11", "f11"),
+            ("Ctrl+Shift+F12", "f12"),
         ]
    )]
    pub shortcut_profile:       String,

@@ -254,51 +254,41 @@ pub fn is_snowflake_u64(value: u64) -> bool {
    value >= 10_000_000_000_000_000
 }
 
-/// The key combination for a shortcut setting value, `None` when off.
+/// Every shortcut in the one Ctrl+Shift family. Old values keep working:
+/// `ctrl-alt-backspace` and `f8` to `f12` are mapped into the family.
 pub fn chord_for(shortcut: &str) -> Option<KeyChord> {
+   let (key, modifiers) = match shortcut {
+      "ctrl-shift-backspace" | "ctrl-alt-backspace" => {
+         (
+            ChordKey::Backspace,
+            KeyModifiers::CTRL | KeyModifiers::SHIFT,
+         )
+      },
+      "ctrl-shift-delete" => (ChordKey::Delete, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "ctrl-shift-enter" => (ChordKey::Enter, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "ctrl-shift-tab" => (ChordKey::Tab, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "f8" | "ctrl-shift-f8" => (ChordKey::F8, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "f9" | "ctrl-shift-f9" => (ChordKey::F9, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "f10" | "ctrl-shift-f10" => (ChordKey::F10, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "f11" | "ctrl-shift-f11" => (ChordKey::F11, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      "f12" | "ctrl-shift-f12" => (ChordKey::F12, KeyModifiers::CTRL | KeyModifiers::SHIFT),
+      _ => return None,
+   };
+   Some(KeyChord { key, modifiers })
+}
+
+/// The readable label for a shortcut setting value, `None` when off.
+pub fn shortcut_label(shortcut: &str) -> Option<&'static str> {
    match shortcut {
-      "ctrl-shift-backspace" => {
-         Some(KeyChord {
-            key:       ChordKey::Backspace,
-            modifiers: KeyModifiers::CTRL | KeyModifiers::SHIFT,
-         })
-      },
-      "ctrl-alt-backspace" => {
-         Some(KeyChord {
-            key:       ChordKey::Backspace,
-            modifiers: KeyModifiers::CTRL | KeyModifiers::ALT,
-         })
-      },
-      "f8" => {
-         Some(KeyChord {
-            key:       ChordKey::F8,
-            modifiers: KeyModifiers::EMPTY,
-         })
-      },
-      "f9" => {
-         Some(KeyChord {
-            key:       ChordKey::F9,
-            modifiers: KeyModifiers::EMPTY,
-         })
-      },
-      "f10" => {
-         Some(KeyChord {
-            key:       ChordKey::F10,
-            modifiers: KeyModifiers::EMPTY,
-         })
-      },
-      "f11" => {
-         Some(KeyChord {
-            key:       ChordKey::F11,
-            modifiers: KeyModifiers::EMPTY,
-         })
-      },
-      "f12" => {
-         Some(KeyChord {
-            key:       ChordKey::F12,
-            modifiers: KeyModifiers::EMPTY,
-         })
-      },
+      "ctrl-shift-backspace" | "ctrl-alt-backspace" => Some("Ctrl+Shift+Backspace"),
+      "ctrl-shift-delete" => Some("Ctrl+Shift+Delete"),
+      "ctrl-shift-enter" => Some("Ctrl+Shift+Enter"),
+      "ctrl-shift-tab" => Some("Ctrl+Shift+Tab"),
+      "f8" | "ctrl-shift-f8" => Some("Ctrl+Shift+F8"),
+      "f9" | "ctrl-shift-f9" => Some("Ctrl+Shift+F9"),
+      "f10" | "ctrl-shift-f10" => Some("Ctrl+Shift+F10"),
+      "f11" | "ctrl-shift-f11" => Some("Ctrl+Shift+F11"),
+      "f12" | "ctrl-shift-f12" => Some("Ctrl+Shift+F12"),
       _ => None,
    }
 }
