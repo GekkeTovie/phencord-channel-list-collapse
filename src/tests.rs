@@ -403,7 +403,11 @@ fn the_button_can_be_hidden_in_the_settings() {
    h.enable().unwrap();
    open_server(&mut h, OWLS);
    h.set_setting("showButton", SettingValue::Bool(false));
-   assert!(header_ops(&mut h).is_empty());
+   assert!(
+      buttons_from_ops(&header_ops(&mut h))
+         .iter()
+         .all(|b| b.action_id != ACTION_TOGGLE)
+   );
    // The shortcut still works.
    h.dispatch_ui_action(&toggle_action());
    assert_host_collapsed(&mut h);
@@ -825,13 +829,15 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
          .is_empty()
    );
    let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(buttons.len(), 1);
-   assert_eq!(buttons[0].action_id, "toggle_message_input");
+   let message = buttons
+      .iter()
+      .find(|b| b.action_id == "toggle_message_input")
+      .unwrap();
    assert_eq!(
-      buttons[0].tooltip.as_deref(),
+      message.tooltip.as_deref(),
       Some("Hide message input (Ctrl+Shift+F9)")
    );
-   assert!(!buttons[0].active);
+   assert!(!message.active);
 
    h.dispatch_ui_action(&action("toggle_message_input"));
    assert_eq!(
@@ -839,11 +845,15 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
       vec![UiOp::Hide]
    );
    let buttons = button_specs(&header_ops(&mut h));
+   let message = buttons
+      .iter()
+      .find(|b| b.action_id == "toggle_message_input")
+      .unwrap();
    assert_eq!(
-      buttons[0].tooltip.as_deref(),
+      message.tooltip.as_deref(),
       Some("Show message input (Ctrl+Shift+F9)")
    );
-   assert!(buttons[0].active);
+   assert!(message.active);
    assert!(h.plugin().is_panel_collapsed("message-input"));
    assert_eq!(
       h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
@@ -877,8 +887,11 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
 fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
    let mut h = TestHarnessV2::<ChannelListCollapse>::new();
    h.enable().unwrap();
-   // Before a profile popout was seen there is no button for it.
-   assert!(buttons_from_ops(&header_ops(&mut h)).is_empty());
+   // The profile button is in the header before any popout was seen.
+   let start = button_specs(&header_ops(&mut h));
+   assert_eq!(start.len(), 1);
+   assert_eq!(start[0].action_id, "toggle_profile");
+   assert_eq!(start[0].icon_name, "User");
    assert!(
       h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE))
          .is_empty()
@@ -945,13 +958,12 @@ fn header_groups_buttons_and_honours_each_show_setting() {
    };
    open_server(&mut h, OWLS);
    let buttons = button_specs(&frame(&mut h));
-   assert_eq!(buttons.len(), 2);
    assert_eq!(
       buttons
          .iter()
          .map(|b| b.action_id.as_str())
          .collect::<Vec<_>>(),
-      vec![ACTION_TOGGLE, "toggle_message_input"]
+      vec![ACTION_TOGGLE, "toggle_profile", "toggle_message_input"]
    );
    h.set_setting("showMessageInputButton", SettingValue::Bool(false));
    let buttons = button_specs(&frame(&mut h));
@@ -960,10 +972,82 @@ fn header_groups_buttons_and_honours_each_show_setting() {
          .iter()
          .map(|b| b.action_id.as_str())
          .collect::<Vec<_>>(),
-      vec![ACTION_TOGGLE]
+      vec![ACTION_TOGGLE, "toggle_profile"]
    );
    h.set_setting("showButton", SettingValue::Bool(false));
+   let buttons = button_specs(&frame(&mut h));
+   assert_eq!(
+      buttons
+         .iter()
+         .map(|b| b.action_id.as_str())
+         .collect::<Vec<_>>(),
+      vec!["toggle_profile"]
+   );
+   h.set_setting("showProfileButton", SettingValue::Bool(false));
    assert!(buttons_from_ops(&frame(&mut h)).is_empty());
+}
+
+#[test]
+fn the_profile_button_sits_in_the_header_row_from_the_start() {
+   let mut h = TestHarnessV2::<ChannelListCollapse>::new();
+   h.enable().unwrap();
+   open_server(&mut h, OWLS);
+   assert!(
+      h.dispatch_ui(&panel_node(RAIL_NAV_ID, TARGET_SERVER_LIST))
+         .is_empty()
+   );
+   assert!(
+      h.dispatch_ui(&panel_node(COMPOSER_AREA_ID, TARGET_MESSAGE_INPUT))
+         .is_empty()
+   );
+   // No profile popout was seen yet: the profile button is one of the row's
+   // buttons, between the server list and message input buttons.
+   let ops = header_ops(&mut h);
+   let [UiOp::PushElement(UiElement::Row(row))] = ops.as_slice() else {
+      panic!("the header buttons must share one row: {ops:?}");
+   };
+   assert_eq!(row.gap_px, Some(2.0));
+   assert_eq!(
+      row.children
+         .iter()
+         .map(|leaf| {
+            match leaf {
+               UiLeafElement::IconButton(button) => button.action_id.as_str(),
+               other => panic!("not an icon button: {other:?}"),
+            }
+         })
+         .collect::<Vec<_>>(),
+      vec![
+         ACTION_TOGGLE,
+         "toggle_server_list",
+         "toggle_profile",
+         "toggle_message_input"
+      ]
+   );
+   // There is one profile button and it works before any popout was seen.
+   h.dispatch_ui_action(&action("toggle_profile"));
+   assert_eq!(
+      h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE)),
+      vec![UiOp::Hide]
+   );
+   let buttons = button_specs(&header_ops(&mut h));
+   assert_eq!(
+      buttons
+         .iter()
+         .filter(|b| b.action_id == "toggle_profile")
+         .count(),
+      1
+   );
+   let profile = buttons
+      .iter()
+      .find(|b| b.action_id == "toggle_profile")
+      .unwrap();
+   assert_eq!(profile.icon_name, "EyeSlash");
+   assert!(profile.active);
+   assert_eq!(
+      h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
+      Some("profile")
+   );
 }
 
 #[test]
@@ -979,8 +1063,13 @@ fn unsupported_panels_have_no_button_and_ignore_their_action() {
       assert!(h.dispatch_ui(&panel_node(id, target)).is_empty());
    }
    let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(buttons.len(), 1);
-   assert_eq!(buttons[0].action_id, ACTION_TOGGLE);
+   assert_eq!(
+      buttons
+         .iter()
+         .map(|b| b.action_id.as_str())
+         .collect::<Vec<_>>(),
+      vec![ACTION_TOGGLE, "toggle_profile"]
+   );
    for id in [
       "toggle_members_list",
       "toggle_window_bar",
@@ -1162,7 +1251,13 @@ fn server_list_panel_uses_the_host_and_falls_back_to_hiding_the_rail() {
          .is_empty()
    );
    let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(buttons.len(), 1);
+   assert_eq!(
+      buttons
+         .iter()
+         .map(|b| b.action_id.as_str())
+         .collect::<Vec<_>>(),
+      vec!["toggle_server_list", "toggle_profile"]
+   );
    assert_eq!(buttons[0].action_id, "toggle_server_list");
    assert_eq!(
       buttons[0].tooltip.as_deref(),

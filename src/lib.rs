@@ -253,7 +253,11 @@ impl ChannelListCollapse {
       self.seen.contains(panel_id)
    }
 
-   /// Leaf buttons for every panel whose button is on and that is on screen.
+   /// Leaf buttons for every panel whose button is on. A global panel gets
+   /// its button once its target has been laid out. The profile panel is the
+   /// exception: its popout is an overlay that only lays out when a profile
+   /// opens, so its button is in the row from the start, between the other
+   /// buttons.
    fn header_buttons(&self, settings: &ChannelListCollapseSettings) -> Vec<UiLeafElement> {
       let mut buttons = Vec::new();
       if settings.show_button && self.active_guild.is_some() {
@@ -274,7 +278,10 @@ impl ChannelListCollapse {
          if !panel.supported || panel.scope != PanelScope::Global {
             continue;
          }
-         if !settings.show_button_for(panel.id) || !self.panel_present(panel.id) {
+         if !settings.show_button_for(panel.id) {
+            continue;
+         }
+         if panel.id != "profile" && !self.panel_present(panel.id) {
             continue;
          }
          let collapsed = self.collapsed_panels.contains(panel.id);

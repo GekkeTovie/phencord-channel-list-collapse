@@ -7,8 +7,8 @@
       "file": "channel-list-collapse.wasm",
       "version": "0.3.16",
       "wit_version": "0.3.0",
-      "size": 265153,
-      "sha256": "3c5059668ea38d59fe707804d44c5bf8759717f58060db851d3972b4df52f5c4",
+      "size": 265540,
+      "sha256": "7437f71422323fdbd803837d54d732a47a7da9c7fa441a0102a3ec92d99aa069",
       "grants": [
         "dynamic-theme",
         "keybind",
