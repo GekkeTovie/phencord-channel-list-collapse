@@ -6,16 +6,15 @@ Labels suggestion: `enhancement`, `plugins`, `core`
 
 ## Problem
 
-ChannelListCollapse can already collapse three panels of the Discord UI on
-Phencord 0.3.16 (Windows x64, Phoenix 2.0.102204): the channel list, the message
-input and the user profile popout. The rest of a CollapsibleUI-style panel set
-cannot reclaim its layout space with the current plugin API.
+ChannelListCollapse can collapse four panels of the Discord UI on Phencord
+0.3.16 (Windows x64, Phoenix 2.0.102204): the channel list, the server list
+(with the local `set-server-list-collapsed` host call), the message input and
+the user profile popout. The rest of a CollapsibleUI-style panel set cannot
+reclaim its layout space with the current plugin API.
 
 `UiOp::Hide` only removes a node; it does not change the width or height of its
 parent. On side panels and the sidebar footer this leaves a blank strip:
 
-- **Server List**: `Hide` and `RemoveChild` leave the rail strip; `ParentOf`
-  depth 1 blanks the app.
 - **Members List**: `Hide` leaves an empty right strip of about 250 px; chat
   does not grow.
 - **Window Bar**: `Hide` has no visible effect; `ParentOf` depth 2/3 blanks the
@@ -41,13 +40,16 @@ screenshots stay off the repository because they show private Discord content.
 
 ## Proposal
 
-Add one host call to `wit/v3/host-ui-tap.wit`, next to
-`set-sidebar-collapsed`, gated by the existing `grant-v2::ui-tap-layout` grant:
+Round 5 implemented the first concrete call, `set-server-list-collapsed(collapsed:
+bool)`, directly in `host-ui-tap` inside the existing `sidebar_collapse` module
+(hooks `rail()` to width 0 and corrects the sidebar width). It is the model for
+the remaining panels. The generic call below adds one import to
+`wit/v3/host-ui-tap.wit`, next to `set-sidebar-collapsed`, gated by the existing
+`grant-v2::ui-tap-layout` grant:
 
 ```wit
 /// A panel whose in-flow width or height the host owns.
 variant panel-kind {
-    server-list,
     members-list,
     window-bar,
     call-window,
@@ -179,23 +181,25 @@ header buttons on hover yet (tested live), so that part needs host work.
 All shortcuts share one `Ctrl+Shift` modifier family. Every shortcut select
 offers: Off, `Ctrl+Shift+Backspace`, `Ctrl+Shift+Delete`, `Ctrl+Shift+Enter`,
 `Ctrl+Shift+Tab`, and `Ctrl+Shift+F8` through `Ctrl+Shift+F12`. Defaults are
-`Ctrl+Shift+Backspace` for the channel list, `Ctrl+Shift+F9` for the message
-input and `Ctrl+Shift+F10` for the profile popout. Legacy values `f8` to `f12`
+`Ctrl+Shift+Backspace` for the channel list, `Ctrl+Shift+F8` for the server
+list, `Ctrl+Shift+F9` for the message input and `Ctrl+Shift+F10` for the
+profile popout. Legacy values `f8` to `f12`
 map to `Ctrl+Shift+F8` to `Ctrl+Shift+F12`, `ctrl-alt-backspace` maps to
 `Ctrl+Shift+Backspace`, and `off` stays off. Settings are read-only to the
 plugin, so the mapping happens at load time.
 
 ### Panel matrix
 
-There are 11 panels in the CollapsibleUI list: 3 work on 0.3.16 and 8 need
-host support. Phase 3 is a ninth host-dependent item.
+There are 11 panels in the CollapsibleUI list: 4 work on 0.3.16 (with the
+local round 5 host branch for the server list) and 7 need host support. Phase
+3 is an eighth host-dependent item.
 
 | Panel | What it does | Settings | Shortcut | Status |
 |---|---|---|---|---|
 | Channel List | Collapses the server channel list (whole sidebar or list only) | `showButton`, `collapseTarget`, `shortcut` | `Ctrl+Shift+Backspace` | Works |
 | Message Input | Hides the composer; messages fill the height | `showMessageInputButton`, `shortcutMessageInput` | `Ctrl+Shift+F9` | Works |
 | User Profile | Hides and shows profile popouts | `showProfileButton`, `shortcutProfile` | `Ctrl+Shift+F10` | Works |
-| Server List | Collapses the server rail | — | — | Host needed |
+| Server List | Collapses the server rail | `showServerListButton`, `shortcutServerList` | `Ctrl+Shift+F8` | Works (local host hook) |
 | Members List | Collapses the member column | — | — | Host needed |
 | Window Bar | Collapses the title bar, keeps window controls | — | — | Host needed |
 | Call Window | Collapses the call view without ending the call | — | — | Host needed: stable ID or hook |
@@ -215,15 +219,16 @@ host support. Phase 3 is a ninth host-dependent item.
   servers/panels; a visible warning when two panels pick the same shortcut
   (the channel list wins after de-duplication); a key-capture control instead
   of the preset select.
-- **Host-needed:** the eight panel collapse hooks and stable IDs; phase 3
-  hover-expand/auto-collapse; richer settings rows (icons, hover tooltips,
-  group headings) or a generic settings-panel card; and a way to persist a
-  migrated plugin config.
+- **Host-needed:** the seven remaining panel collapse hooks and stable IDs;
+  phase 3 hover-expand/auto-collapse; richer settings rows (icons, hover
+  tooltips, group headings) or a generic settings-panel card; and a way to
+  persist a migrated plugin config.
 
 ## What already works locally
 
-ChannelListCollapse uses the existing `set-sidebar-collapsed` call plus
-`UiOp::Hide` on `channel-list-box`, `composer-area` and `profile-popout`. It
-has header buttons, shortcuts and persisted state for channel list, message
-input and profile, with 29 tests passing. The remaining eight panels and
-phase 3 wait on the host work above.
+ChannelListCollapse uses the existing `set-sidebar-collapsed` call, the round 5
+local `set-server-list-collapsed` call and `UiOp::Hide` on `channel-list-box`,
+`rail-nav`, `composer-area` and `profile-popout`. It has header buttons,
+shortcuts and persisted state for channel list, server list, message input and
+profile, with 30 tests passing. The remaining seven panels and phase 3 wait on
+the host work above.

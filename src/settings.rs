@@ -47,6 +47,32 @@ pub struct ChannelListCollapseSettings {
    )]
    pub shortcut:               String,
    #[setting(
+      key = "showServerListButton",
+      label = "▤ Server list",
+      description = "Show the header button",
+      default = true
+   )]
+   pub show_server_list:       bool,
+   #[setting(
+      key = "shortcutServerList",
+      label = "⌨ Server list",
+      description = "Default: Ctrl+Shift+F8",
+      default = "f8",
+      options = [
+            ("Off", "off"),
+            ("Ctrl+Shift+Backspace", "ctrl-shift-backspace"),
+            ("Ctrl+Shift+Delete", "ctrl-shift-delete"),
+            ("Ctrl+Shift+Enter", "ctrl-shift-enter"),
+            ("Ctrl+Shift+Tab", "ctrl-shift-tab"),
+            ("Ctrl+Shift+F8", "f8"),
+            ("Ctrl+Shift+F9", "f9"),
+            ("Ctrl+Shift+F10", "f10"),
+            ("Ctrl+Shift+F11", "f11"),
+            ("Ctrl+Shift+F12", "f12"),
+        ]
+   )]
+   pub shortcut_server_list:   String,
+   #[setting(
       key = "showMessageInputButton",
       label = "✎ Message input",
       description = "Show the header button",
@@ -104,6 +130,7 @@ impl ChannelListCollapseSettings {
    /// Whether the header button of a global panel is shown.
    pub fn show_button_for(&self, panel_id: &str) -> bool {
       match panel_id {
+         "server-list" => self.show_server_list,
          "message-input" => self.show_message_input,
          "profile" => self.show_profile,
          _ => false,
@@ -113,6 +140,7 @@ impl ChannelListCollapseSettings {
    /// The shortcut setting value of a global panel, `None` when it has none.
    pub fn panel_shortcut(&self, panel_id: &str) -> Option<&str> {
       match panel_id {
+         "server-list" => Some(self.shortcut_server_list.as_str()),
          "message-input" => Some(self.shortcut_message_input.as_str()),
          "profile" => Some(self.shortcut_profile.as_str()),
          _ => None,

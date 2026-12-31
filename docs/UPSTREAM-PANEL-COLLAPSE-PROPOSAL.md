@@ -1,8 +1,10 @@
 # Upstream proposal: panel collapse host hooks for CollapsibleUI
 
-Status: proposal for `aerosstube/phencord`, updated after round 4 of the local
-ChannelListCollapse work. This document is not posted and no host code changes
-yet. It uses the same shape as the `sidebar_collapse` host hook from PR #79.
+Status: proposal for `aerosstube/phencord`, updated after round 5 of the local
+ChannelListCollapse work. This document is not posted. Round 5 implements the
+first server-list hook locally in the same branch (`set-server-list-collapsed`
+in `host-ui-tap`, host + SDK + wasm-host + plugin); the rest stays a proposal.
+It uses the same shape as the `sidebar_collapse` host hook from PR #79.
 
 Related files:
 
@@ -17,26 +19,33 @@ The local plugin uses ABI v2 and the `grant-v2::ui-tap-layout` grant.
 
 ## 1. Summary
 
-Three CollapsibleUI panels already work with the 0.3.16 plugin API:
+Four CollapsibleUI panels work on Windows x64 with Phencord 0.3.16 and the
+local round 5 host branch:
 
 | Panel | Working local method | Verified on |
 |---|---|---|
 | Channel List | Host `set_sidebar_collapsed(bool)`, or `UiOp::Hide` on `channel-list-box` | Windows x64 0.3.16, Phoenix 2.0.102204 |
+| Server List | Host `set-server-list-collapsed(bool)` (hooks `rail()` to 0 and corrects sidebar width); fallback `UiOp::Hide` on `rail-nav` | Windows x64 0.3.16, Phoenix 2.0.102204 (round 5 live) |
 | User Profile | `UiOp::Hide` on `profile-popout` plus header button and `collapsed_panels: "profile"` | Windows x64 0.3.16, Phoenix 2.0.102204 |
 | Message Input | `UiOp::Hide` on `composer-area`; the message list grows to the bottom | Windows x64 0.3.16, Phoenix 2.0.102204 |
 
-Eight panels cannot reclaim their layout size through the existing UI taps, and
-phase 3 (hover-expand and auto-collapse) has no host support at all. That is
-**nine host-dependent items**: eight panels plus phase 3. Each one needs either
-a collapse hook that sets the panel's width or height to zero, or a stable
-documented node ID plus a layout hook when hiding the node still leaves an
-empty strip.
+The remaining seven panels cannot reclaim their layout size through the
+existing UI taps, and phase 3 (hover-expand and auto-collapse) has no host
+support at all. That is **eight host-dependent items**: seven panels plus
+phase 3. Each one needs either a collapse hook that sets the panel's width or
+height to zero, or a stable documented node ID plus a layout hook when hiding
+the node still leaves an empty strip.
 
 This proposal adds one generic WIT call, `set-panel-collapsed`, with a
 `panel-kind` enum. The host maps every kind to the function that owns that
 panel's width or height. The function names used in the plugin API stay the
 concrete names from the round 2 matrix (`set_rail_collapsed`,
 `set_member_list_collapsed`, and so on) as SDK convenience wrappers.
+
+Round 5 took the first concrete step: `set-server-list-collapsed(collapsed:
+bool)` was implemented directly in `host-ui-tap` (grant `ui-tap-layout`) inside
+the existing `sidebar_collapse` module. It is the model for the other hooks;
+the generic enum can wrap these concrete calls later.
 
 ## 2. Measured problem (round 2)
 
@@ -46,7 +55,7 @@ in the 0.3.16 SDK: `Hide`, `RemoveChild(n)`, and `ParentOf(child, depth 1..4)`.
 | # | Panel | Current state | What the probe showed | Needed from host |
 |---|---|---|---|---|
 | 1 | Channel List | **works** | `Hide` on `channel-list-box` removes the list without a strip; `set_sidebar_collapsed` collapses the whole column | Nothing new; keep the existing call |
-| 2 | Server List | host needed | `Hide` and `RemoveChild` leave the rail strip in place; `ParentOf` depth 1 blanks the app | `set_rail_collapsed(bool)` or generic panel collapse |
+| 2 | Server List | **works in round 5** | Round 2: `Hide` and `RemoveChild` leave the rail strip; `ParentOf` depth 1 blanks the app. Round 5 host hook `set-server-list-collapsed` empties the rail and shifts the sidebar left | Done locally (`set_rail_collapsed` internally, `set-server-list-collapsed` WIT); generic panel collapse can wrap it later |
 | 3 | Members List | host needed | `Hide` leaves an empty right strip of about 250 px; chat does not grow; `ParentOf` depth 1 blanks the main area | `set_member_list_collapsed(bool)` |
 | 4 | User Profile | **works** | `Hide` on `profile-popout` removes the whole overlay; no strip; header button and shortcut verified live | Nothing new |
 | 5 | Message Input | **works** | `Hide` on `composer-area` removes input and the message list expands | Nothing new |

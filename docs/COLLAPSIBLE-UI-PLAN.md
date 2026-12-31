@@ -2,8 +2,10 @@
 
 This document records the panel matrix for extending ChannelListCollapse
 toward BetterDiscord's CollapsibleUI. The work targets Phencord 0.3.16
-(Phoenix 2.0.102204) with the existing ABI v2 plugin APIs. No new host imports
-or host changes were added.
+(Phoenix 2.0.102204). Round 4 used only ABI v2; round 5 adds the host call
+`set-server-list-collapsed(collapsed: bool)` in `host-ui-tap` (grant
+`ui-tap-layout`) together with the matching SDK, wasm-host and plugin changes
+in this branch. That host change is local and not posted upstream.
 
 ## What the live tests proved
 
@@ -20,8 +22,9 @@ SDK layout surface in 0.3.16 (`UiLeafTarget`, `UiTarget`, `UiOp`):
   1..4)`, `Within(leaf)`. At most 32 targets per plugin.
 - Ops: `Hide`, `RemoveChild(u32)`, `PushElement`, `InsertElement`,
   `AttachClick`, `AttachMouseDown`, `AttachRightClick`.
-- The only host call that changes layout geometry is
-  `set-sidebar-collapsed(collapsed: bool)` in `host-ui-tap`.
+- Round 4 had `set-sidebar-collapsed(collapsed: bool)` as the only host call
+  that changes layout geometry. Round 5 adds `set-server-list-collapsed` in
+  `host-ui-tap` for the server list.
 
 Findings:
 
@@ -89,7 +92,7 @@ Findings:
 
 | # | BetterDiscord panel | Phencord status | Live ids / ancestors seen | Mechanism | Risk | In this round |
 |---|---|---|---|---|---|---|
-| 1 | Server List | host needed | `rail-nav` (9 children, nearest `app-body`), `rail`, favorites/home/udm/guild rows under `rail-list` | `Hide` does nothing visible (round 1 left ~75 px strip); `RemoveChild` on all children no visible change; `ParentOf(rail-nav, 1..4)` hid the whole app at depth 1 and did nothing at 2-4 | High: rail is the only server switcher | No |
+| 1 | Server List | **works** (local host hook) | `rail-nav` (9 children, nearest `app-body`), `rail`, favorites/home/udm/guild rows under `rail-list` | Host `set_server_list_collapsed` (`set-server-list-collapsed` WIT): hooks `rail()` to width 0 and subtracts the rail from the sidebar width; falls back to `UiOp::Hide` on `rail-nav` when unavailable (`Hide` alone leaves an empty strip). Live verified round 5: button and `Ctrl+Shift+F8` hide/restore the rail and store `server-list` | Low on Windows 0.3.16 with the host hook; fallback keeps a strip | Yes, round 5 |
 | 2 | Channel List | **works** | `channel-header`, `channel-list-box`, `channel-sidebar-resize`, `user-panels-host`; guards `dm-list-box`, `favorites-list-box`, `discover-nav` | Host `set_sidebar_collapsed` (whole column) or `Hide` on `channel-list-box` (list only) | Low on Windows 0.3.16; existing fallback | Yes, regression kept |
 | 3 | Members List | host needed | `member-list-aside` (2 children, label `Ledenlijst voor ...`, nearest `app-body`, ancestors `_ > _`) | `Hide` removes list content, chat keeps narrow width and ~250 px blank strip stays; `RemoveChild` empties a few rows, strip stays; `ParentOf` depth 1 blanked main area, depth 2 blanked almost whole app, depth 3/4 no effect | Medium: needs member pane width hook | No |
 | 4 | User Profile | **works** | `profile-popout` (label `Profiel van ...`, 5-6 children, ancestors `overlay#0 > overlay-dialog#0`), inner `profile`, `profile-loading#<user>` | `UiOp::Hide` on `profile-popout` removes the whole overlay; no strip; clicks pass to the chat; header button, show setting, shortcut setting, active state and `collapsed_panels` entry verified live | Low for hiding; button click dismisses an open popout by design of outside-click | Yes |
@@ -109,7 +112,7 @@ not existing API.
 
 | Panel | Proposed host hook | What it must do |
 |---|---|---|
-| Server List | `set_rail_collapsed(collapsed: bool)` in `host-ui-tap` | Give the rail column zero width and gate its boundary spacing/resize, like `set-sidebar-collapsed` does for the sidebar. |
+| Server List | **Implemented locally in round 5:** `set_server_list_collapsed(collapsed: bool)` / WIT `set-server-list-collapsed` in `host-ui-tap` (the proposal name `set_rail_collapsed` is kept as an internal helper) | Hooks `rail()` to return width 0 and corrects the sidebar width function so the channel list moves left; releases on disable and falls back to `Hide` when the hook is unavailable. |
 | Members List | `set_member_list_collapsed(collapsed: bool)` | Collapse the member pane column so the chat container widens by that width. |
 | Window Bar | `set_window_bar_collapsed(collapsed: bool)` | Give the title bar zero height, keep the drag region and the minimize/maximize/close controls reachable (or provide a separate controls-only strip). |
 | Call Window | Stable id (for example `call-window`) on the call view root, or `set_call_window_collapsed(collapsed: bool)` | Let a plugin match the call view and give it zero size in the voice layout. |
@@ -124,6 +127,29 @@ A generic alternative for all eight: a host layout call such as
 one hook per panel and keeps the width logic inside the host, next to the
 existing sidebar collapse.
 
+## Round 5 implementation
+
+Round 5 moves the **Server List** into the working set. The host side lives in
+the existing `sidebar_collapse` module: `Target::Rail`, `set_rail_collapsed`,
+a `RAIL` trampoline and a `RAIL_HIDDEN` atomic; the width function subtracts
+the real rail width and the sidebar-only case returns 0 when both are hidden.
+The WIT call `set-server-list-collapsed` is wired through `wasm_v2_io`,
+`wasm_bridge`, `phencord-wasm-host` (grant check and cleanup on disable/trap),
+the SDK (`UiTapHandle::set_server_list_collapsed`) and the test mocks. The
+plugin adds `showServerListButton` and `shortcutServerList` (default
+`Ctrl+Shift+F8`), shows a `GlobeEarth` button, stores `server-list` in
+`collapsed_panels`, and falls back to `UiOp::Hide` on `rail-nav` if the host
+returns `Unavailable`.
+
+Live check round 5 (Windows x64, Phencord 0.3.16 with the local host DLL; see
+README evidence): the header globe button hides the rail, moves the channel
+sidebar to the left edge, stores `server-list`, and restores it on a second
+click; `Ctrl+Shift+F8` toggled the same state; the config modal shows the
+`▤ Server list` switch and the `⌨ Server list` dropdown at `Ctrl+Shift+F8`.
+The profile header button now swaps `User` to `EyeSlash` while hiding is on,
+so clicking it always gives visible feedback before and after opening a
+profile. Plugin unit tests: 30 passed.
+
 ## Round 3 and 4 upstream proposal
 
 The full host-hook proposal is in
@@ -134,18 +160,18 @@ host-needed. The post-ready issue text (title, body, label suggestion; not
 posted) is in
 [upstream-issue-panel-collapse.md](upstream-issue-panel-collapse.md).
 
-- **Locally ready:** three panels work on Phencord 0.3.16 with the existing
-  API (Channel List via `set_sidebar_collapsed`/`Hide`, Message Input via
-  `Hide` on `composer-area`, User Profile via `Hide` on `profile-popout` with
-  header button, shortcut and `collapsed_panels: "profile"`). Settings,
-  keybinds, store and the 29 tests are complete; nothing pushes or posts
-  upstream.
-- **Waiting on host:** the eight host-needed panels (Server List, Members
-  List, Window Bar, Call Window, User Area, Search Panel, Forum Popout,
-  Activity Panel) and phase 3 (hover-expand/auto-collapse), nine items in
-  total. They need either the generic `set-panel-collapsed(panel-kind, bool)`
-  call in `host-ui-tap`, stable IDs for the three panels without a container,
-  or CSS/layout-size support for phase 3.
+- **Locally ready:** four panels work (Channel List via `set_sidebar_collapsed`/
+  `Hide`, Server List via the new local `set-server-list-collapsed`/`Hide`,
+  Message Input via `Hide` on `composer-area`, User Profile via `Hide` on
+  `profile-popout` with header button, shortcut and `collapsed_panels:
+  "profile"`). Settings, keybinds, store and the 30 tests are complete;
+  nothing pushes or posts upstream.
+- **Waiting on host:** the seven host-needed panels (Members List, Window Bar,
+  Call Window, User Area, Search Panel, Forum Popout, Activity Panel) and
+  phase 3 (hover-expand/auto-collapse), eight items in total. They need either
+  the generic `set-panel-collapsed(panel-kind, bool)` call in `host-ui-tap`,
+  stable IDs for the three panels without a container, or CSS/layout-size
+  support for phase 3.
 
 ## Implemented design
 
@@ -154,36 +180,39 @@ posted) is in
   `supported`. Unsupported panels stay in the table as the "host needed" list
   and are excluded from targets, buttons, store whitelist and CSS.
 - **Supported panels**: `channel-list` (per server, existing store key
-  `collapsed_guilds`, host column collapse unchanged), `message-input` and
-  `profile` (global, new store key `collapsed_panels`, whitelist + bound of 16).
-- **Settings** (round 4): all seven keys keep their old values. Labels are
-  short with one icon glyph (`▾ Channel list`, `✎ Message input`, `◉ Profile
-  popout`, `⌨ ...`, `◧ Collapse target`) and short helper lines. The shortcut
-  selects show readable names such as `Ctrl+Shift+Backspace`. New keys from
-  round 2 stay: `showMessageInputButton`, `shortcutMessageInput`,
-  `showProfileButton` and `shortcutProfile`.
-- **Keybind family** (round 4): every shortcut starts with `Ctrl+Shift`. Shared
+  `collapsed_guilds`, host column collapse unchanged), `server-list`,
+  `message-input` and `profile` (global, store key `collapsed_panels`,
+  whitelist + bound of 16).
+- **Settings** (round 5): the round 4 keys keep their values and the new
+  `showServerListButton` and `shortcutServerList` keys are added. Labels are
+  short with one icon glyph (`▾ Channel list`, `▤ Server list`, `✎ Message
+  input`, `◉ Profile popout`, `⌨ ...`, `◧ Collapse target`) and short helper
+  lines. The shortcut selects show readable names such as
+  `Ctrl+Shift+Backspace`.
+- **Keybind family** (round 5): every shortcut starts with `Ctrl+Shift`. Shared
   choices are Off, `Ctrl+Shift+Backspace`, `Ctrl+Shift+Delete`,
   `Ctrl+Shift+Enter`, `Ctrl+Shift+Tab`, and `Ctrl+Shift+F8` to `Ctrl+Shift+F12`.
-  Defaults are `Ctrl+Shift+Backspace` (channel list), `Ctrl+Shift+F9` (message
-  input) and `Ctrl+Shift+F10` (profile popout). Old values `f8` to `f12` map to
-  `Ctrl+Shift+F8` to `Ctrl+Shift+F12`, `ctrl-alt-backspace` maps to
-  `Ctrl+Shift+Backspace`, and `off` stays off.
-- **Header buttons**: channel list chevron, message input button
-  (`PencilSparkle`) and user profile button (`User`) with "Hide ..." / "Show
-  ..." tooltip text with the active shortcut in parentheses, and active state.
-  The host does not show these tooltips on hover in 0.3.16 (see round 4 live
-  check). Only targets seen this session get a button.
-- **Shortcuts**: channel-list chord first, then profile and message input in
-  panel order; chords are de-duplicated and capped at 8 by
-  `collect_keybinds` / `set_keybinds`.
+  Defaults are `Ctrl+Shift+Backspace` (channel list), `Ctrl+Shift+F8` (server
+  list), `Ctrl+Shift+F9` (message input) and `Ctrl+Shift+F10` (profile
+  popout). Old values `f8` to `f12` map to `Ctrl+Shift+F8` to
+  `Ctrl+Shift+F12`, `ctrl-alt-backspace` maps to `Ctrl+Shift+Backspace`, and
+  `off` stays off.
+- **Header buttons**: channel list chevron, server list globe (`GlobeEarth`),
+  user profile person (`User`, or `EyeSlash` while collapsed) and message input
+  (`PencilSparkle`) with "Hide ..." / "Show ..." tooltip text with the active
+  shortcut in parentheses, and active state. The host does not show these
+  tooltips on hover in 0.3.16 (see round 4 live check). Only targets seen this
+  session get a button.
+- **Shortcuts**: channel-list chord first, then supported global panels in
+  registry order (server list, profile, message input); chords are
+  de-duplicated and capped at 8 by `collect_keybinds` / `set_keybinds`.
 - **Dynamic CSS**: generated from the registry for collapsed supported panels
-  (`#channel-list-box`, `#composer-area`, `#profile-popout`), `clear_css()` on
-  disable, at most one warning line if the host refuses it. On 0.3.16 the rules
-  are accepted but ignored by the host parser; hiding works through
-  `UiOp::Hide` and host collapse.
-- **Disable**: clears CSS, releases host sidebar collapse, empties UI targets
-  and keybinds.
+  (`#channel-list-box`, `#rail-nav`, `#composer-area`, `#profile-popout`),
+  `clear_css()` on disable, at most one warning line if the host refuses it. On
+  0.3.16 the rules are accepted but ignored by the host parser; hiding works
+  through `UiOp::Hide` and host collapse.
+- **Disable**: clears CSS, releases host sidebar and rail collapse, empties UI
+  targets and keybinds.
 
 ## Phase 3 and 4 candidates
 
@@ -192,10 +221,11 @@ posted) is in
 - Auto-collapse by window size, per-panel resize, floating panels, conditional
   collapse and transitions need window/layout or drag information the plugin
   API does not expose. They need host work.
-- The eight remaining "host needed" panels need either stable layout containers
+- The seven remaining "host needed" panels need either stable layout containers
   that reclaim space when hidden or the native host hooks listed above. Those
-  hooks belong in a separate upstream PR with the host, not in this
-  plugin-only round.
+  hooks belong in a separate upstream PR with the host; the server-list hook
+  (`set-server-list-collapsed`) was added locally in round 5 together with the
+  host, SDK, wasm-host and plugin changes.
 
 Screenshots from the live checks are kept outside this repository (they show
 private Discord content), in the system temp folder on the test machine:
@@ -219,3 +249,19 @@ header bell tooltip (`Meldinginstellingen`) worked with the same hover script.
 Evidence: `r4_tooltip_live_{channel,profile,message}.png` and `_crop.jpg`, and
 control `r4_tooltip_control_bell.png` / `_crop.jpg` in the temp `probe_tools`
 folder. The tooltip text itself is covered by the unit tests.
+
+Round 5 live check with the final build on 2026-12-31 (Phencord 0.3.16,
+Windows x64, custom host DLL with `set-server-list-collapsed`, override wasm):
+the header globe button hid and restored the server rail, moving the channel
+sidebar to the left edge while collapsed; `Ctrl+Shift+F8` did the same; the
+store changed to `collapsed_panels: "server-list"` and back to empty; the
+config modal showed the Server list switch and its shortcut dropdown at
+`Ctrl+Shift+F8`; the profile header button swapped `User` to `EyeSlash` and
+back while toggling `collapsed_panels: "profile"`, also via `Ctrl+Shift+F10`.
+Evidence: `r5_guild.png`, `r5_rail_collapsed.png`, `r5_rail_open_again.png`,
+`r5_hotkey_collapsed.png`, `r5_config_modal.png`, `r5_profile_open.png`,
+`r5_profile_icon_clicked_hdr.jpg`, `r5_profile_hidden_opened_preview.jpg`,
+`r5_profile_hidden_click1_hdr.jpg`, `r5_profile_open_then_icon_hdr.jpg`,
+`r5_profile_hotkey_hdr.jpg` in the temp `probe_tools` folder. The hover
+highlight on the server-list button was seen; as before, no native tooltip
+appeared on injected buttons.

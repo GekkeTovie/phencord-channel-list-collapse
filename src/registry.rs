@@ -2,8 +2,9 @@
 //!
 //! The panel table describes all eleven BetterDiscord CollapsibleUI panels.
 //! Only the panels that the live tests proved work with Phencord 0.3.16 are
-//! supported: the channel list (host column collapse), the message input and
-//! the user profile popout. The others are kept in
+//! supported: the channel list (host column collapse), the server list (host
+//! rail collapse), the message input and the user profile popout. The others
+//! are kept in
 //! the table with `supported = false` so the host-needed list and the store
 //! whitelist stay in one place. See `docs/COLLAPSIBLE-UI-PLAN.md`.
 
@@ -51,6 +52,7 @@ pub const TARGET_CHANNEL_SIDEBAR: u16 = 5;
 pub const TARGET_USER_PANELS_HOST: u16 = 6;
 pub const TARGET_MESSAGE_INPUT: u16 = 7;
 pub const TARGET_PROFILE: u16 = 8;
+pub const TARGET_SERVER_LIST: u16 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelScope {
@@ -118,7 +120,7 @@ pub const PANELS: &[Panel] = &[
       "toggle_server_list",
       "GlobeEarth",
       Some(RAIL_NAV_ID),
-      false,
+      true,
    ),
    global_panel(
       "members-list",
@@ -237,6 +239,7 @@ pub fn collapse_targets() -> Vec<UiTarget> {
       id(USER_PANELS_HOST_ID),
       id(COMPOSER_AREA_ID),
       id(PROFILE_POPOUT_ID),
+      id(RAIL_NAV_ID),
    ]
 }
 

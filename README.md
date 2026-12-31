@@ -2,7 +2,8 @@
 
 A plugin for [Phencord](https://github.com/aerosstube/phencord), the native Rust
 client mod for Discord Phoenix. It collapses the channel list of a server, the
-message input and user profile popouts to give the chat more room.
+server list (guild rail), the message input and user profile popouts to give
+the chat more room.
 
 ChannelListCollapse is included in Phencord 0.3.16 and later. This repository
 keeps the plugin source and a prebuilt copy of its WebAssembly file.
@@ -22,19 +23,27 @@ keeps the plugin source and a prebuilt copy of its WebAssembly file.
 - **Message input shortcut**: `Ctrl+Shift+F9` by default; the same shared
   `Ctrl+Shift` list or Off. Collapsing the input lets the message list use the
   full height.
+- **Server list button** in the channel header: "Hide server list" / "Show
+  server list". Uses the host rail collapse (`set_server_list_collapsed`) and
+  falls back to `UiOp::Hide` plus CSS on `rail-nav` when the host hook is not
+  available.
+- **Server list shortcut**: `Ctrl+Shift+F8` by default; the same shared
+  `Ctrl+Shift` list or Off. Old values keep working.
 - **User profile button** in the channel header: "Hide user profile" / "Show
-  user profile". While collapsed, user profile popouts stay hidden when opened.
+  user profile". While collapsed, user profile popouts stay hidden when opened
+  and the header icon changes from the person (`User`) to a crossed-out eye
+  (`EyeSlash`), so the toggle always has visible feedback.
 - **User profile shortcut**: `Ctrl+Shift+F10` by default; the same shared
   `Ctrl+Shift` list or Off. Old values `f8` to `f12` and
   `ctrl-alt-backspace` keep working and map into the family.
-- **Global panel memory**: message input and user profile state is stored as
-  `collapsed_panels` (validated whitelist, at most 16).
+- **Global panel memory**: server list, message input and user profile state
+  is stored as `collapsed_panels` (validated whitelist, at most 16).
 - **Settings**: short rows with one icon glyph and a helper line: `▾ Channel
   list`, `◧ Collapse target` (`Whole sidebar` or `List only`), `⌨ Channel
-  list`, `✎ Message input`, `⌨ Message input`, `◉ Profile popout`, `⌨ Profile
-  popout`. The plugin emits header tooltip text with the active shortcut, but a
-  live hover test on Phencord 0.3.16 showed no native tooltip (see the live
-  check below).
+  list`, `▤ Server list`, `⌨ Server list`, `✎ Message input`, `⌨ Message
+  input`, `◉ Profile popout`, `⌨ Profile popout`. The plugin emits header
+  tooltip text with the active shortcut, but a live hover test on Phencord
+  0.3.16 showed no native tooltip (see the live check below).
 
 Direct messages, Favorites and Discover are never changed. The plugin uses no
 network access and asks for these permissions: `LocalStore`, `UiSurface`,
@@ -54,24 +63,38 @@ restores the old width. The host hooks are installed when the plugin asks for a
 collapse and are checked against the pinned Phoenix build first. If the host
 cannot install the hooks, the plugin hides only the inner channel list.
 
+The server list needs the same kind of host support. The local upstream branch
+adds `set-server-list-collapsed(collapsed: bool)` to `host-ui-tap` (same
+grant). The host reuses the `sidebar_collapse` locator and hooks `rail()` to
+return width 0 while collapsed; the sidebar width function subtracts the rail
+width so the channel list moves left into the freed space. Release restores
+the original rail width. Plugins hold the rail by owner id, clean up on
+disable/trap, and get `Unavailable` when the hook is not active, in which case
+the plugin falls back to `UiOp::Hide` on `rail-nav` (with CSS on 0.3.16 the
+strip will stay). This host call is not in the upstream 0.3.16 release yet; the
+built wasm in `dist/` must be used with a host from the same branch. Do not
+load this build on a stock 0.3.16 host.
+
 The host support and this plugin were added upstream in
 [aerosstube/phencord#79](https://github.com/aerosstube/phencord/pull/79) and
 released in Phencord 0.3.16.
 
 The CollapsibleUI panel matrix is in
 [`docs/COLLAPSIBLE-UI-PLAN.md`](docs/COLLAPSIBLE-UI-PLAN.md). On Phencord
-0.3.16 the supported panels are:
+0.3.16 plus the local host branch the supported panels are:
 
 - **Channel list**: host column collapse (whole sidebar) or `UiOp::Hide` on
   `channel-list-box` (channel list only).
+- **Server list**: host rail collapse (`set_server_list_collapsed`) or
+  `UiOp::Hide`/CSS on `rail-nav` as fallback.
 - **Message input**: `UiOp::Hide` on `composer-area`; the chat expands into the
   freed space.
 - **User profile**: `UiOp::Hide` on `profile-popout`; the floating profile
   popout disappears and the chat underneath stays usable.
 
-The other eight panels from BetterDiscord CollapsibleUI (server list, members
-list, window bar, call window, user area, search panel, forum popout, activity
-panel) are marked **host needed**. A second live round tested `UiOp::Hide`,
+The other seven panels from BetterDiscord CollapsibleUI (members list, window
+bar, call window, user area, search panel, forum popout, activity panel) are
+marked **host needed**. A second live round tested `UiOp::Hide`,
 `UiOp::RemoveChild` and `UiTarget::ParentOf` depth 1-4 on the current nodes and
 took snapshots in server, DM, search and profile contexts. Hiding the current
 nodes removes the panel content but leaves its column or strip in place, or
@@ -84,9 +107,12 @@ panels on that version.
 
 ## Install
 
-Use Phencord 0.3.16 or newer. ChannelListCollapse is bundled, so no file copy is
-needed. Restart Phencord, then turn **ChannelListCollapse** on under **User
-Settings > Phencord Settings > Plugins**.
+Use Phencord 0.3.16 with the local host branch (`upstream`) or a newer release
+that includes `set-server-list-collapsed`. Restart Phencord, then turn
+**ChannelListCollapse** on under **User Settings > Phencord Settings > Plugins**.
+On stock Phencord 0.3.16 the bundled plugin still works for the channel list,
+message input and profile popout; the wasm from this branch needs the matching
+host DLL because it imports the new host call.
 
 The prebuilt files in `dist/` (`channel-list-collapse.wasm` and
 `plugins-manifest.json`) are a clean build of this source. They can replace the
@@ -99,6 +125,10 @@ Open a server and click the chevron button in the channel header, or press
 `Ctrl+Shift+Backspace`. The chat takes the freed width. Press the shortcut or
 button again to restore the sidebar. Choose **Channel list only** in the plugin
 settings if you want to keep the outer sidebar and user panel.
+
+Click the globe button in the header, or press `Ctrl+Shift+F8`, to hide the
+server list on the left. The channel list moves left and the chat takes the
+freed width. Click or press again to bring the server list back.
 
 Click the message input button in the header, or press its shortcut
 (`Ctrl+Shift+F9` by default), to hide the input and give the message list the
@@ -120,9 +150,13 @@ open at that moment, so turn the state off first, then open the profile again.
   list only, or does nothing where `UiTapLayout` is unavailable.
 - Hiding the message input and the profile popout uses `UiOp::Hide`; both work
   on the tested Windows Phoenix build.
-- The profile header button flips the hide state; it cannot reopen a popout that
-  the same click dismissed. There is no separate open-profile command in the API.
-- Eight panels stay **host needed** (see the matrix). No hacks are used for
+- The profile header button flips the hide state and swaps its icon between
+  `User` and `EyeSlash`; it cannot reopen a popout that the same click
+  dismissed. There is no separate open-profile command in the API.
+- The server list rail collapse needs the local `set-server-list-collapsed`
+  host call. On a host without that hook the plugin hides only the rail node
+  and an empty strip can stay.
+- Seven panels stay **host needed** (see the matrix). No hacks are used for
   them.
 - Plugin CSS element rules are ignored by Phencord 0.3.16, so hover-expand and
   CSS-based collapse wait on host CSS support; width/height and resize options
@@ -133,16 +167,15 @@ open at that moment, so turn the state off first, then open the profile again.
 
 ## Build
 
-Requirements: Rust with the `wasm32-unknown-unknown` target and an upstream
-Phencord checkout at version 0.3.16 or newer.
+Requirements: Rust with the `wasm32-unknown-unknown` target and the local
+upstream Phencord checkout (`../upstream`) with the server-list host hook.
+`Cargo.toml` points at `../upstream/crates/phencord-sdk` for that reason; switch
+it back to the git tag when the host change lands upstream.
 
 ```sh
 rustup target add wasm32-unknown-unknown
 
-# Clone the upstream Phencord release that includes the host support
-git clone --branch v0.3.16 --depth 1 https://github.com/aerosstube/phencord.git phencord
-
-# Run the plugin unit tests (fetches phencord-sdk at v0.3.16 from Cargo.toml)
+# Run the plugin unit tests
 cargo test
 
 # Build the WebAssembly component and plugins-manifest.json into dist/
@@ -160,14 +193,16 @@ local paths or user name.
 
 ## Tests and live check
 
-- `cargo test`: 29 plugin tests passed (registry, targets, state parse/save,
+- `cargo test`: 30 plugin tests passed (registry, targets, state parse/save,
   toggles, shared `Ctrl+Shift` family, legacy value mapping, readable labels,
   tooltips with shortcut, keybind limit of 8, CSS generation and fallback,
-  disable clear, channel-list, message-input and profile regression).
+  disable clear, channel-list, server-list, message-input and profile
+  regression, including server-list host call and `Hide` fallback).
 - `cargo clippy --all-targets -- -D warnings` and `cargo +nightly fmt -- --check`
   in this repository: passed.
-- Phencord checks on `0.3.16` (`0fc7405`): plugin crate `cargo test -p
-  phencord-plugin-channel-list-collapse` (29 passed), `cargo clippy -p
+- Phencord checks on `0.3.16` (`0fc7405`) plus the local host branch: plugin
+  crate `cargo test -p phencord-plugin-channel-list-collapse` (30 passed),
+  `cargo test -p phencord-host --lib sidebar_collapse`, `cargo clippy -p
   phencord-plugin-channel-list-collapse --all-targets -- -D warnings`, `cargo
   +nightly fmt -p phencord-plugin-channel-list-collapse -- --check`, `bash
   scripts/check-file-lines.sh`, `python scripts/check_plugin_docs.py` and
@@ -213,14 +248,43 @@ local paths or user name.
     `r4_tooltip_live_profile*`, `r4_tooltip_live_message*` and control
     `r4_tooltip_control_bell*` in the temp `probe_tools` folder.
   - Config and store were restored to the pre-test backup afterwards.
-- The rebuilt `dist/channel-list-collapse.wasm` (size 259786 bytes, sha256
-  `01cb6fdcd3bd4cd43699bcfd688f387fffeec433521c5aa4ed19a47d4f8ba562`) was built
-  with path remapping and contains no local build paths or user name (0 matches
-  for `TovieIT`).
+- Round 5 live check on 2026-12-31 (Phencord 0.3.16, Phoenix
+  `2.0.102204`, Windows x64; custom host `phencord.dll` sha256
+  `58477af75a736167d0555564972aaa764295b834bdcb38dc021d310cbd0f3e58`, override
+  plugin in `%LOCALAPPDATA%\Phencord\plugins`; window 1568x1080 at -8,0):
+  - Log showed `sidebar_collapse: hooks active` after enable, with no plugin
+    errors.
+  - Server list: header globe button at about (1507, 106) hid the rail
+    completely and shifted the channel sidebar to x=0; store changed to
+    `collapsed_panels: "server-list"`. A second click restored the rail and
+    emptied the store. `Ctrl+Shift+F8` from the running app did the same:
+    collapsed (store `server-list`), pressed again restored it (empty). The
+    config modal showed the `▤ Server list` toggle on and the `⌨ Server list`
+    dropdown at `Ctrl+Shift+F8`. The server-list button highlighted on hover;
+    as with the other injected buttons, no native tooltip appeared.
+  - Profile icon: after opening a member profile the person button appeared in
+    the header. Clicking it with no popup open set `collapsed_panels: "profile"`
+    and swapped the icon from `User` to `EyeSlash`; opening a member profile
+    then kept the popout hidden. Clicking the crossed-eye icon turned hiding
+    off (`collapsed_panels: ""`) and swapped back to `User`. With a profile
+    open, clicking the person icon closed the popout, stored `profile` and
+    swapped to `EyeSlash`. `Ctrl+Shift+F10` toggled the same state and icon.
+  - Config was unchanged and the store was restored from the pre-test backup
+    afterwards (the plugin had left it empty after the last hotkey toggle).
+  - Evidence screenshots in the temp `probe_tools` folder: `r5_guild.png`,
+    `r5_rail_collapsed.png`, `r5_rail_open_again.png`,
+    `r5_hotkey_collapsed.png`, `r5_config_modal.png`, `r5_profile_open.png`,
+    `r5_profile_icon_clicked_hdr.jpg`, `r5_profile_hidden_opened_preview.jpg`,
+    `r5_profile_hidden_click1_hdr.jpg`, `r5_profile_open_then_icon_hdr.jpg`,
+    `r5_profile_hotkey_hdr.jpg`.
+- The rebuilt `dist/channel-list-collapse.wasm` (size 265153 bytes, sha256
+  `3c5059668ea38d59fe707804d44c5bf8759717f58060db851d3972b4df52f5c4`) was
+  built with path remapping and contains no local build paths or user name
+  (0 matches for `TovieIT`, `Users`, `Projects` or `.cargo`).
 - Screenshots from the live checks are kept outside this public repository
-  because they show private Discord chat content (round 4 files `r4_*` in the
-  system temp `probe_tools` folder).
-- Not tested: Linux and macOS hosts; and the eight host-needed panels (no host
+  because they show private Discord chat content (round 4 files `r4_*`, round 5
+  files `r5_*` in the system temp `probe_tools` folder).
+- Not tested: Linux and macOS hosts; and the seven host-needed panels (no host
   support yet). Native tooltips for the plugin header buttons do not show on
   Phencord 0.3.16; this needs host work.
 

@@ -175,6 +175,7 @@ fn manifest_matches_catalog() {
       UiTarget::Leaf(UiLeafTarget::Id(USER_PANELS_HOST_ID.to_owned())),
       UiTarget::Leaf(UiLeafTarget::Id(COMPOSER_AREA_ID.to_owned())),
       UiTarget::Leaf(UiLeafTarget::Id(PROFILE_POPOUT_ID.to_owned())),
+      UiTarget::Leaf(UiLeafTarget::Id(RAIL_NAV_ID.to_owned())),
    ]);
    assert!(collapse_targets().len() <= 32);
    // Inside a hidden parent the channel list would not be laid out, and the
@@ -201,6 +202,10 @@ fn enable_registers_targets_keybind_and_probes_host_hooks() {
          modifiers: ctrl_shift,
       },
       KeyChord {
+         key:       ChordKey::F8,
+         modifiers: ctrl_shift,
+      },
+      KeyChord {
          key:       ChordKey::F10,
          modifiers: ctrl_shift,
       },
@@ -209,15 +214,19 @@ fn enable_registers_targets_keybind_and_probes_host_hooks() {
          modifiers: ctrl_shift,
       },
    ]);
-   // `apply_enable` must probe the host with `set_sidebar_collapsed(false)` so
-   // hook availability is known before any click.
+   // `apply_enable` must probe the host with `set_sidebar_collapsed(false)` and
+   // `set_server_list_collapsed(false)` so hook availability is known before
+   // any click.
    assert_eq!(h.host().sidebar_collapse_calls, vec![false]);
    assert!(!h.host().sidebar_collapsed);
+   assert_eq!(h.host().server_list_collapse_calls, vec![false]);
+   assert!(!h.host().server_list_collapsed);
 
    h.disable();
    assert!(h.host().ui_targets.is_empty());
    assert!(h.host().keybinds.is_empty());
    assert!(!h.host().sidebar_collapsed);
+   assert!(!h.host().server_list_collapsed);
 }
 
 #[test]
@@ -523,6 +532,7 @@ fn the_shortcut_can_be_changed_or_turned_off() {
    });
 
    h.set_setting("shortcut", SettingValue::String("off".to_owned()));
+   h.set_setting("shortcutServerList", SettingValue::String("off".to_owned()));
    assert!(!h.host().keybinds.contains(&KeyChord {
       key:       ChordKey::F8,
       modifiers: ctrl_shift,
@@ -623,9 +633,13 @@ fn registry_covers_all_eleven_panels_with_unique_actions_and_keys() {
       .filter(|p| p.supported)
       .map(|p| p.id)
       .collect();
-   assert_eq!(supported, vec!["channel-list", "profile", "message-input"]);
-   for id in [
+   assert_eq!(supported, vec![
+      "channel-list",
       "server-list",
+      "profile",
+      "message-input"
+   ]);
+   for id in [
       "members-list",
       "window-bar",
       "user-area",
@@ -694,13 +708,9 @@ fn settings_defaults_keep_the_legacy_keys_and_use_the_ctrl_shift_family() {
    assert!(settings.show_button_for("message-input"));
    assert_eq!(settings.panel_shortcut("profile"), Some("f10"));
    assert!(settings.show_button_for("profile"));
-   for id in [
-      "server-list",
-      "members-list",
-      "window-bar",
-      "user-area",
-      "search-panel",
-   ] {
+   assert_eq!(settings.panel_shortcut("server-list"), Some("f8"));
+   assert!(settings.show_button_for("server-list"));
+   for id in ["members-list", "window-bar", "user-area", "search-panel"] {
       assert_eq!(settings.panel_shortcut(id), None, "{id}");
       assert!(!settings.show_button_for(id), "{id}");
    }
@@ -709,6 +719,10 @@ fn settings_defaults_keep_the_legacy_keys_and_use_the_ctrl_shift_family() {
    assert_eq!(chords, vec![
       KeyChord {
          key:       ChordKey::Backspace,
+         modifiers: ctrl_shift,
+      },
+      KeyChord {
+         key:       ChordKey::F8,
          modifiers: ctrl_shift,
       },
       KeyChord {
@@ -727,7 +741,12 @@ fn settings_defaults_keep_the_legacy_keys_and_use_the_ctrl_shift_family() {
 #[test]
 fn shortcut_options_are_readable_and_share_the_ctrl_shift_family() {
    let schema = ChannelListCollapseSettings::schema();
-   for key in ["shortcut", "shortcutMessageInput", "shortcutProfile"] {
+   for key in [
+      "shortcut",
+      "shortcutServerList",
+      "shortcutMessageInput",
+      "shortcutProfile",
+   ] {
       let def = schema.iter().find(|d| d.key == key).unwrap();
       let SettingKind::Select(spec) = &def.kind else {
          panic!("{key} is not a select");
@@ -777,13 +796,16 @@ fn shortcut_options_are_readable_and_share_the_ctrl_shift_family() {
 fn panel_store_whitelist_and_bound() {
    assert_eq!(
       parse_panels(
-         "message-input, profile, nope, channel-list, members-list, window-bar, message-input"
+         "message-input, profile, server-list, nope, channel-list, members-list, window-bar, message-input"
       ),
-      BTreeSet::from(["message-input", "profile"])
+      BTreeSet::from(["message-input", "profile", "server-list"])
    );
    assert!(parse_panels("").is_empty());
-   let stored = BTreeSet::from(["message-input", "profile"]);
-   assert_eq!(serialize_panels(&stored), "message-input,profile");
+   let stored = BTreeSet::from(["message-input", "profile", "server-list"]);
+   assert_eq!(
+      serialize_panels(&stored),
+      "message-input,profile,server-list"
+   );
    assert_eq!(parse_panels(&serialize_panels(&stored)), stored);
    assert!(
       MAX_COLLAPSED_PANELS
@@ -869,6 +891,7 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
       Some("Hide user profile (Ctrl+Shift+F10)")
    );
    assert!(!buttons[0].active);
+   assert_eq!(buttons[0].icon_name, "User");
 
    h.dispatch_ui_action(&action("toggle_profile"));
    assert_eq!(
@@ -881,6 +904,7 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
       Some("Show user profile (Ctrl+Shift+F10)")
    );
    assert!(buttons[0].active);
+   assert_eq!(buttons[0].icon_name, "EyeSlash");
    assert!(h.plugin().is_panel_collapsed("profile"));
    assert_eq!(
       h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
@@ -896,7 +920,7 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
    h.set_setting("shortcutProfile", SettingValue::String("f11".to_owned()));
    let f11 = chord_for("f11").unwrap();
    assert!(h.host().keybinds.contains(&f11));
-   assert_eq!(h.host().keybinds.len(), 3);
+   assert_eq!(h.host().keybinds.len(), 4);
    h.dispatch_keybind(&KeybindEvent {
       chord:         f11,
       gesture_token: 1,
@@ -1122,4 +1146,65 @@ fn dynamic_css_uses_registry_ids_and_channel_state() {
       dynamic_css(&collapsed, true),
       "#channel-list-box { display: none; }\n#composer-area { display: none; }\n"
    );
+   collapsed.insert("server-list");
+   assert_eq!(
+      dynamic_css(&collapsed, false),
+      "#rail-nav { display: none; }\n#composer-area { display: none; }\n"
+   );
+}
+
+#[test]
+fn server_list_panel_uses_the_host_and_falls_back_to_hiding_the_rail() {
+   let mut h = TestHarnessV2::<ChannelListCollapse>::new();
+   h.enable().unwrap();
+   assert!(
+      h.dispatch_ui(&panel_node(RAIL_NAV_ID, TARGET_SERVER_LIST))
+         .is_empty()
+   );
+   let buttons = button_specs(&header_ops(&mut h));
+   assert_eq!(buttons.len(), 1);
+   assert_eq!(buttons[0].action_id, "toggle_server_list");
+   assert_eq!(
+      buttons[0].tooltip.as_deref(),
+      Some("Hide server list (Ctrl+Shift+F8)")
+   );
+   assert_eq!(buttons[0].icon_name, "GlobeEarth");
+   assert!(!buttons[0].active);
+
+   h.dispatch_ui_action(&action("toggle_server_list"));
+   assert!(h.plugin().is_panel_collapsed("server-list"));
+   assert!(h.host().server_list_collapsed);
+   assert_eq!(h.host().server_list_collapse_calls, vec![false, true]);
+   assert_eq!(
+      h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
+      Some("server-list")
+   );
+   assert!(
+      h.dispatch_ui(&panel_node(RAIL_NAV_ID, TARGET_SERVER_LIST))
+         .is_empty()
+   );
+   let buttons = button_specs(&header_ops(&mut h));
+   assert!(
+      buttons
+         .iter()
+         .any(|b| b.action_id == "toggle_server_list" && b.active)
+   );
+
+   h.dispatch_keybind(&KeybindEvent {
+      chord:         chord_for("f8").unwrap(),
+      gesture_token: 1,
+   });
+   assert!(!h.plugin().is_panel_collapsed("server-list"));
+   assert!(!h.host().server_list_collapsed);
+
+   // A host without the rail hook still hides the rail node.
+   h.host_mut().server_list_collapse_unavailable = true;
+   h.dispatch_ui_action(&action("toggle_server_list"));
+   assert!(!h.host().server_list_collapsed);
+   assert_eq!(
+      h.dispatch_ui(&panel_node(RAIL_NAV_ID, TARGET_SERVER_LIST)),
+      vec![UiOp::Hide]
+   );
+   h.disable();
+   assert!(!h.host().server_list_collapsed);
 }

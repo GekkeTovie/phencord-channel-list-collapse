@@ -10,7 +10,10 @@ repository = "https://github.com/GekkeTovie/phencord-channel-list-collapse"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-phencord-sdk = { git = "https://github.com/aerosstube/phencord", tag = "v0.3.16", features = ["abi-v2"] }
+# Local upstream checkout with the server-list collapse host hook. It is the
+# same SDK as v0.3.16 plus `set_server_list_collapsed` (host and plugin ship
+# together; see docs/UPSTREAM-PANEL-COLLAPSE-PROPOSAL.md).
+phencord-sdk = { path = "../upstream/crates/phencord-sdk", features = ["abi-v2"] }
 
 [profile.release]
 lto = "thin"

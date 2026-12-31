@@ -1,9 +1,10 @@
 //! `ChannelListCollapse` ABI v2 WASM Component plugin for Phencord.
 //!
-//! Collapses the channel list of a server, the message input and user profile
-//! popouts with buttons in the channel header or key combinations, and
-//! remembers the choices in the plugin's own store. The other CollapsibleUI
-//! panels are recorded as host needed in `docs/COLLAPSIBLE-UI-PLAN.md`.
+//! Collapses the channel list of a server, the server list, the message input
+//! and user profile popouts with buttons in the channel header or key
+//! combinations, and remembers the choices in the plugin's own store. The
+//! other CollapsibleUI panels are recorded as host needed in
+//! `docs/COLLAPSIBLE-UI-PLAN.md`.
 
 #![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]
 #![deny(unsafe_code)]
@@ -76,7 +77,7 @@ pub fn toggle_button(collapsed: bool) -> UiElement {
 #[phencord_sdk::plugin_v2(
     id = "channelListCollapse",
     name = "ChannelListCollapse",
-    description = "Collapses the channel list of a server, the message input and user profile popouts with buttons or shortcuts, and remembers the channel list choice for each server",
+    description = "Collapses the channel list of a server, the server list, the message input and user profile popouts with buttons or shortcuts, and remembers the channel list choice for each server",
     authors = ["GekkeTovie"],
     tags = ["Appearance", "Servers", "Shortcuts"],
     default_enabled = false,
@@ -98,6 +99,8 @@ pub struct ChannelListCollapse {
    active_guild:     Option<String>,
    /// Last collapse state sent to the host layout library.
    host_collapsed:   bool,
+   /// Last server list collapse state sent to the host layout library.
+   host_server_list: bool,
    /// Panels whose target has been on screen in this session.
    seen:             BTreeSet<&'static str>,
    /// Only one log line when the host refuses the dynamic CSS.
@@ -174,6 +177,19 @@ impl ChannelListCollapse {
       }
    }
 
+   /// Tells the host layout library whether the server rail column should
+   /// collapse to zero width.
+   fn sync_host_server_list(&mut self, cx: &mut CxV2<'_, ChannelListCollapseSettings>) {
+      let want = self.enabled && self.collapsed_panels.contains("server-list");
+      if self.host_server_list == want {
+         return;
+      }
+      let sent = cx.ui_tap().set_server_list_collapsed(want).is_ok();
+      if sent || !want {
+         self.host_server_list = want;
+      }
+   }
+
    /// Collapses or opens the active server and stores the choice for it.
    fn toggle_active(&mut self, cx: &mut CxV2<'_, ChannelListCollapseSettings>) -> bool {
       let Some(guild) = self.active_guild.clone() else {
@@ -210,6 +226,7 @@ impl ChannelListCollapse {
       let _ = cx
          .store()
          .set(PANEL_STORE_KEY, &serialize_panels(&self.collapsed_panels));
+      self.sync_host_server_list(cx);
       self.sync_css(cx);
       let _ = cx.ui().request_refresh();
       true
@@ -261,9 +278,14 @@ impl ChannelListCollapse {
             continue;
          }
          let collapsed = self.collapsed_panels.contains(panel.id);
+         let icon = if panel.id == "profile" && collapsed {
+            "EyeSlash"
+         } else {
+            panel.icon
+         };
          buttons.push(icon_button(
             panel.action_id,
-            panel.icon,
+            icon,
             &panel.name.to_ascii_lowercase(),
             collapsed,
             settings.panel_shortcut(panel.id).and_then(shortcut_label),
@@ -281,11 +303,14 @@ impl ChannelListCollapse {
       cx.ui_tap().set_ui_targets(&collapse_targets())?;
       self.sync_keybinds(cx);
       self.host_collapsed = false;
+      self.host_server_list = false;
       if cx.settings().collapse_target == "sidebar" {
          // Ask the host to attach its sidebar collapse hooks now so they are
          // there before anyone clicks.
          let _ = cx.ui_tap().set_sidebar_collapsed(false);
       }
+      let _ = cx.ui_tap().set_server_list_collapsed(false);
+      self.sync_host_server_list(cx);
       self.sync_css(cx);
       Ok(())
    }
@@ -301,6 +326,10 @@ impl ChannelListCollapse {
       if self.host_collapsed {
          let _ = cx.ui_tap().set_sidebar_collapsed(false);
          self.host_collapsed = false;
+      }
+      if self.host_server_list {
+         let _ = cx.ui_tap().set_server_list_collapsed(false);
+         self.host_server_list = false;
       }
       let _ = cx.ui().clear_css();
       let _ = cx.ui_tap().set_ui_targets(&[]);
@@ -320,6 +349,7 @@ impl ChannelListCollapse {
          self.sync_keybinds(cx);
       }
       self.sync_host_collapse(cx);
+      self.sync_host_server_list(cx);
       self.sync_css(cx);
       let _ = cx.ui().request_refresh();
    }
@@ -428,6 +458,15 @@ impl PluginV2 for ChannelListCollapse {
                let _ = cx.ui().request_refresh();
             }
             Vec::new()
+         },
+         TARGET_SERVER_LIST => {
+            self.mark_seen("server-list");
+            self.sync_host_server_list(cx);
+            if self.collapsed_panels.contains("server-list") && !self.host_server_list {
+               vec![UiOp::Hide]
+            } else {
+               Vec::new()
+            }
          },
          TARGET_CHANNEL_SIDEBAR | TARGET_USER_PANELS_HOST => {
             if self.channel_hides(idx, cx.settings()) {

@@ -93,7 +93,6 @@ dependencies = [
 [[package]]
 name = "phencord-sdk"
 version = "0.3.16"
-source = "git+https://github.com/aerosstube/phencord?tag=v0.3.16#0fc7405150586bdb8c8a3e67f6a55b4e67cd6938"
 dependencies = [
  "phencord-sdk-abi-v2",
  "phencord-sdk-macros",
@@ -106,7 +105,6 @@ dependencies = [
 [[package]]
 name = "phencord-sdk-abi-v2"
 version = "0.3.16"
-source = "git+https://github.com/aerosstube/phencord?tag=v0.3.16#0fc7405150586bdb8c8a3e67f6a55b4e67cd6938"
 dependencies = [
  "wit-bindgen",
 ]
@@ -114,7 +112,6 @@ dependencies = [
 [[package]]
 name = "phencord-sdk-macros"
 version = "0.3.16"
-source = "git+https://github.com/aerosstube/phencord?tag=v0.3.16#0fc7405150586bdb8c8a3e67f6a55b4e67cd6938"
 dependencies = [
  "proc-macro2",
  "quote",
