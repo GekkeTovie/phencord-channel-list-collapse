@@ -519,8 +519,11 @@ input`, `◉ Profile popout`, `⌨ Channel list`, `◧ Collapse target`) and the
 description is a short helper line instead of a sentence. Every shortcut
 choice has a readable label such as `Ctrl+Shift+Backspace` and its default is
 named in the row description. The header icon buttons are unchanged in
-behaviour; their tooltip now includes the active shortcut, for example
-`Hide channel list (Ctrl+Shift+Backspace)`.
+behaviour; their tooltip string now includes the active shortcut, for example
+`Hide channel list (Ctrl+Shift+Backspace)`. A live test on 0.3.16 showed that
+the host does not display a native tooltip for injected header buttons yet;
+that needs host support (wrap the button in the native `mana-tooltip-hover`
+element or add a tooltip option to the UI API).
 
 One host limit remains: the 0.3.16 plugin settings modal has no per-row icon
 field, no hover tooltip field and no group heading. A real icon-driven card

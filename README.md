@@ -32,7 +32,9 @@ keeps the plugin source and a prebuilt copy of its WebAssembly file.
 - **Settings**: short rows with one icon glyph and a helper line: `▾ Channel
   list`, `◧ Collapse target` (`Whole sidebar` or `List only`), `⌨ Channel
   list`, `✎ Message input`, `⌨ Message input`, `◉ Profile popout`, `⌨ Profile
-  popout`. Header tooltips also show the active shortcut.
+  popout`. The plugin emits header tooltip text with the active shortcut, but a
+  live hover test on Phencord 0.3.16 showed no native tooltip (see the live
+  check below).
 
 Direct messages, Favorites and Discover are never changed. The plugin uses no
 network access and asks for these permissions: `LocalStore`, `UiSurface`,
@@ -202,8 +204,14 @@ local paths or user name.
   - Logs: hot reload synced with `active=4`, `rejected=0`, and no plugin errors.
   - Tooltips: the shortcut text is covered by unit tests (`Hide channel list
     (Ctrl+Shift+Backspace)`, `Hide message input (Ctrl+Shift+F9)`, `Hide user
-    profile (Ctrl+Shift+F10)`); a live hover screenshot of the native tooltip
-    was not captured.
+    profile (Ctrl+Shift+F10)`). Live check on 2026-12-31 in Phencord 0.3.16:
+    hovering each of the three header buttons for 5 s with the real mouse
+    highlighted the icon, but no native tooltip appeared. A vanilla header bell
+    showed its tooltip (`Meldinginstellingen`) with the same hover script, so
+    the hover input worked. The host does not wrap the injected buttons in the
+    native `mana-tooltip-hover` element. Evidence: `r4_tooltip_live_channel*`,
+    `r4_tooltip_live_profile*`, `r4_tooltip_live_message*` and control
+    `r4_tooltip_control_bell*` in the temp `probe_tools` folder.
   - Config and store were restored to the pre-test backup afterwards.
 - The rebuilt `dist/channel-list-collapse.wasm` (size 259786 bytes, sha256
   `01cb6fdcd3bd4cd43699bcfd688f387fffeec433521c5aa4ed19a47d4f8ba562`) was built
@@ -212,8 +220,9 @@ local paths or user name.
 - Screenshots from the live checks are kept outside this public repository
   because they show private Discord chat content (round 4 files `r4_*` in the
   system temp `probe_tools` folder).
-- Not tested: Linux and macOS hosts; live native tooltips; and the eight
-  host-needed panels (no host support yet).
+- Not tested: Linux and macOS hosts; and the eight host-needed panels (no host
+  support yet). Native tooltips for the plugin header buttons do not show on
+  Phencord 0.3.16; this needs host work.
 
 ## Layout
 

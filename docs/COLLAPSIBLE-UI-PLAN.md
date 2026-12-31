@@ -171,8 +171,9 @@ posted) is in
   `Ctrl+Shift+Backspace`, and `off` stays off.
 - **Header buttons**: channel list chevron, message input button
   (`PencilSparkle`) and user profile button (`User`) with "Hide ..." / "Show
-  ..." tooltips, the active shortcut in parentheses, and active state. Only
-  targets seen this session get a button.
+  ..." tooltip text with the active shortcut in parentheses, and active state.
+  The host does not show these tooltips on hover in 0.3.16 (see round 4 live
+  check). Only targets seen this session get a button.
 - **Shortcuts**: channel-list chord first, then profile and message input in
   panel order; chords are de-duplicated and capped at 8 by
   `collect_keybinds` / `set_keybinds`.
@@ -212,5 +213,9 @@ panels; header buttons toggled all three; `collapsed_guilds` and
 `collapsed_panels` changed as expected; config and store were restored from the
 pre-test backup. Round 4 screenshots: `r4_config_modal`, `r4_shortcut_dropdown`,
 `r4_channel_*`, `r4_message_*`, `r4_profile_*` in the temp `probe_tools`
-folder. The native hover tooltip was not captured live; its text is covered by
-the unit tests.
+folder. The native hover tooltip was tested live on 2026-12-31: each of the
+three header buttons highlighted on hover, but no tooltip appeared. A vanilla
+header bell tooltip (`Meldinginstellingen`) worked with the same hover script.
+Evidence: `r4_tooltip_live_{channel,profile,message}.png` and `_crop.jpg`, and
+control `r4_tooltip_control_bell.png` / `_crop.jpg` in the temp `probe_tools`
+folder. The tooltip text itself is covered by the unit tests.

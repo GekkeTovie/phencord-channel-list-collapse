@@ -172,7 +172,9 @@ The plugin keeps the 0.3.16 settings schema, so old config keys and values
 still load. Rows now use short labels with one icon glyph (`▾ Channel list`,
 `✎ Message input`, `◉ Profile popout`, `⌨ ...`, `◧ Collapse target`) and a
 short helper line. Each shortcut shows a readable name such as
-`Ctrl+Shift+Backspace`. Header button tooltips also show the active shortcut.
+`Ctrl+Shift+Backspace`. The header button tooltip text includes the active
+shortcut; in 0.3.16 the host does not show a native tooltip for the injected
+header buttons on hover yet (tested live), so that part needs host work.
 
 All shortcuts share one `Ctrl+Shift` modifier family. Every shortcut select
 offers: Off, `Ctrl+Shift+Backspace`, `Ctrl+Shift+Delete`, `Ctrl+Shift+Enter`,
