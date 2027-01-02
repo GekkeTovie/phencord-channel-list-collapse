@@ -38,6 +38,10 @@ pub const USER_PANELS_HOST_ID: &str = "user-panels-host";
 pub const RAIL_NAV_ID: &str = "rail-nav";
 pub const MEMBER_LIST_ASIDE_ID: &str = "member-list-aside";
 pub const PROFILE_POPOUT_ID: &str = "profile-popout";
+/// Element id of Discord's docked DM profile panel.
+pub const PROFILE_ASIDE_ID: &str = "dm-profile-aside";
+/// Automation id of Discord's own two-people profile button in a DM header.
+pub const PROFILE_NATIVE_AUTOMATION: &str = "tb-members";
 pub const SEARCH_RESULTS_PANEL_ID: &str = "search-results-panel";
 pub const COMPOSER_AREA_ID: &str = "composer-area";
 pub const TITLE_BAR_ID: &str = "title-bar";
@@ -53,6 +57,7 @@ pub const TARGET_USER_PANELS_HOST: u16 = 6;
 pub const TARGET_MESSAGE_INPUT: u16 = 7;
 pub const TARGET_PROFILE: u16 = 8;
 pub const TARGET_SERVER_LIST: u16 = 9;
+pub const TARGET_PROFILE_ASIDE: u16 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelScope {
@@ -240,6 +245,7 @@ pub fn collapse_targets() -> Vec<UiTarget> {
       id(COMPOSER_AREA_ID),
       id(PROFILE_POPOUT_ID),
       id(RAIL_NAV_ID),
+      id(PROFILE_ASIDE_ID),
    ]
 }
 
@@ -247,7 +253,7 @@ pub fn collapse_targets() -> Vec<UiTarget> {
 pub fn panel_for_target_idx(idx: u16) -> Option<&'static str> {
    match idx {
       TARGET_MESSAGE_INPUT => Some("message-input"),
-      TARGET_PROFILE => Some("profile"),
+      TARGET_PROFILE | TARGET_PROFILE_ASIDE => Some("profile"),
       _ => None,
    }
 }
@@ -420,6 +426,11 @@ pub fn dynamic_css(collapsed_panels: &BTreeSet<&'static str>, channel_collapsed:
       css.push('#');
       css.push_str(id);
       css.push_str(" { display: none; }\n");
+      if panel.id == "profile" {
+         css.push('#');
+         css.push_str(PROFILE_ASIDE_ID);
+         css.push_str(" { display: none; }\n");
+      }
    }
    css
 }

@@ -101,6 +101,9 @@ pub struct ChannelListCollapse {
    host_collapsed:   bool,
    /// Last server list collapse state sent to the host layout library.
    host_server_list: bool,
+   /// Header row child index the native profile button was last moved to,
+   /// `None` while it stays in Discord's own toolbar.
+   host_profile_row: Option<u32>,
    /// Panels whose target has been on screen in this session.
    seen:             BTreeSet<&'static str>,
    /// Only one log line when the host refuses the dynamic CSS.
@@ -254,10 +257,9 @@ impl ChannelListCollapse {
    }
 
    /// Leaf buttons for every panel whose button is on. A global panel gets
-   /// its button once its target has been laid out. The profile panel is the
-   /// exception: its popout is an overlay that only lays out when a profile
-   /// opens, so its button is in the row from the start, between the other
-   /// buttons.
+   /// its button once its target has been laid out. The profile panel has no
+   /// plugin button: its native Discord button is moved into this row instead
+   /// (see [`Self::profile_row_index`]).
    fn header_buttons(&self, settings: &ChannelListCollapseSettings) -> Vec<UiLeafElement> {
       let mut buttons = Vec::new();
       if settings.show_button && self.active_guild.is_some() {
@@ -275,30 +277,59 @@ impl ChannelListCollapse {
          ));
       }
       for panel in PANELS {
-         if !panel.supported || panel.scope != PanelScope::Global {
+         if !panel.supported || panel.scope != PanelScope::Global || panel.id == "profile" {
             continue;
          }
-         if !settings.show_button_for(panel.id) {
-            continue;
-         }
-         if panel.id != "profile" && !self.panel_present(panel.id) {
+         if !settings.show_button_for(panel.id) || !self.panel_present(panel.id) {
             continue;
          }
          let collapsed = self.collapsed_panels.contains(panel.id);
-         let icon = if panel.id == "profile" && collapsed {
-            "EyeSlash"
-         } else {
-            panel.icon
-         };
          buttons.push(icon_button(
             panel.action_id,
-            icon,
+            panel.icon,
             &panel.name.to_ascii_lowercase(),
             collapsed,
             settings.panel_shortcut(panel.id).and_then(shortcut_label),
          ));
       }
       buttons
+   }
+
+   /// Where the native Discord profile button belongs in the header row: the
+   /// number of plugin buttons before the profile panel in registry order. The
+   /// native button is the only profile button; the plugin adds none.
+   fn profile_row_index(&self, settings: &ChannelListCollapseSettings) -> Option<u32> {
+      if !settings.show_button_for("profile") {
+         return None;
+      }
+      let mut before = 0u32;
+      if settings.show_button && self.active_guild.is_some() {
+         before += 1;
+      }
+      if settings.show_button_for("server-list") && self.panel_present("server-list") {
+         before += 1;
+      }
+      Some(before)
+   }
+
+   /// Tells the host where to move the native profile button, when that
+   /// changed. A host that refuses the move leaves the button in its toolbar.
+   fn sync_header_row_native(&mut self, cx: &mut CxV2<'_, ChannelListCollapseSettings>) {
+      let want = self.profile_row_index(cx.settings());
+      if self.host_profile_row == want {
+         return;
+      }
+      let sent = match want {
+         Some(index) => {
+            cx.ui_tap()
+               .set_header_row_native(Some(PROFILE_NATIVE_AUTOMATION), index)
+               .is_ok()
+         },
+         None => cx.ui_tap().set_header_row_native(None, 0).is_ok(),
+      };
+      if sent {
+         self.host_profile_row = want;
+      }
    }
 
    pub fn apply_enable(
@@ -318,6 +349,8 @@ impl ChannelListCollapse {
       }
       let _ = cx.ui_tap().set_server_list_collapsed(false);
       self.sync_host_server_list(cx);
+      self.host_profile_row = None;
+      self.sync_header_row_native(cx);
       self.sync_css(cx);
       Ok(())
    }
@@ -330,6 +363,8 @@ impl ChannelListCollapse {
       self.active_guild = None;
       self.seen.clear();
       self.css_logged = false;
+      let _ = cx.ui_tap().set_header_row_native(None, 0);
+      self.host_profile_row = None;
       if self.host_collapsed {
          let _ = cx.ui_tap().set_sidebar_collapsed(false);
          self.host_collapsed = false;
@@ -357,6 +392,7 @@ impl ChannelListCollapse {
       }
       self.sync_host_collapse(cx);
       self.sync_host_server_list(cx);
+      self.sync_header_row_native(cx);
       self.sync_css(cx);
       let _ = cx.ui().request_refresh();
    }
@@ -428,6 +464,7 @@ impl PluginV2 for ChannelListCollapse {
       let idx = node.matched_target_idx;
       match idx {
          TARGET_HEADER => {
+            self.sync_header_row_native(cx);
             let mut buttons = self.header_buttons(cx.settings());
             match buttons.len() {
                0 => Vec::new(),
@@ -448,6 +485,7 @@ impl PluginV2 for ChannelListCollapse {
             let guild = guild.to_string();
             if self.active_guild.as_deref() != Some(guild.as_str()) {
                self.active_guild = Some(guild);
+               self.sync_header_row_native(cx);
                let _ = cx.ui().request_refresh();
             }
             self.sync_host_collapse(cx);
@@ -461,6 +499,7 @@ impl PluginV2 for ChannelListCollapse {
             if self.active_guild.is_some() {
                self.active_guild = None;
                self.sync_host_collapse(cx);
+               self.sync_header_row_native(cx);
                self.sync_css(cx);
                let _ = cx.ui().request_refresh();
             }
@@ -469,6 +508,7 @@ impl PluginV2 for ChannelListCollapse {
          TARGET_SERVER_LIST => {
             self.mark_seen("server-list");
             self.sync_host_server_list(cx);
+            self.sync_header_row_native(cx);
             if self.collapsed_panels.contains("server-list") && !self.host_server_list {
                vec![UiOp::Hide]
             } else {

@@ -176,6 +176,7 @@ fn manifest_matches_catalog() {
       UiTarget::Leaf(UiLeafTarget::Id(COMPOSER_AREA_ID.to_owned())),
       UiTarget::Leaf(UiLeafTarget::Id(PROFILE_POPOUT_ID.to_owned())),
       UiTarget::Leaf(UiLeafTarget::Id(RAIL_NAV_ID.to_owned())),
+      UiTarget::Leaf(UiLeafTarget::Id(PROFILE_ASIDE_ID.to_owned())),
    ]);
    assert!(collapse_targets().len() <= 32);
    // Inside a hidden parent the channel list would not be laid out, and the
@@ -884,40 +885,30 @@ fn a_panel_toggles_hides_persists_and_shows_its_state_on_the_button() {
 }
 
 #[test]
-fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
+fn profile_popout_hides_as_an_overlay_and_the_hotkey_still_works() {
    let mut h = TestHarnessV2::<ChannelListCollapse>::new();
    h.enable().unwrap();
-   // The profile button is in the header before any popout was seen.
-   let start = button_specs(&header_ops(&mut h));
-   assert_eq!(start.len(), 1);
-   assert_eq!(start[0].action_id, "toggle_profile");
-   assert_eq!(start[0].icon_name, "User");
+   // The native profile button is moved into the row; the plugin has no
+   // profile button of its own.
+   assert!(buttons_from_ops(&header_ops(&mut h)).is_empty());
+   assert_eq!(
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 0))
+   );
    assert!(
       h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE))
          .is_empty()
    );
-   let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(buttons.len(), 1);
-   assert_eq!(buttons[0].action_id, "toggle_profile");
-   assert_eq!(
-      buttons[0].tooltip.as_deref(),
-      Some("Hide user profile (Ctrl+Shift+F10)")
-   );
-   assert!(!buttons[0].active);
-   assert_eq!(buttons[0].icon_name, "User");
 
-   h.dispatch_ui_action(&action("toggle_profile"));
+   let f10 = chord_for("f10").unwrap();
+   h.dispatch_keybind(&KeybindEvent {
+      chord:         f10,
+      gesture_token: 1,
+   });
    assert_eq!(
       h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE)),
       vec![UiOp::Hide]
    );
-   let buttons = button_specs(&header_ops(&mut h));
-   assert_eq!(
-      buttons[0].tooltip.as_deref(),
-      Some("Show user profile (Ctrl+Shift+F10)")
-   );
-   assert!(buttons[0].active);
-   assert_eq!(buttons[0].icon_name, "EyeSlash");
    assert!(h.plugin().is_panel_collapsed("profile"));
    assert_eq!(
       h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
@@ -925,10 +916,17 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
    );
    assert_eq!(
       h.host().v1.css.as_deref(),
-      Some("#profile-popout { display: none; }\n")
+      Some("#profile-popout { display: none; }\n#dm-profile-aside { display: none; }\n")
    );
+   // Never a plugin profile button, neither User nor EyeSlash.
+   let buttons = buttons_from_ops(&header_ops(&mut h));
+   assert!(buttons.iter().all(|b| {
+      b.action_id != "toggle_profile" && b.icon_name != "User" && b.icon_name != "EyeSlash"
+   }));
+
    h.set_setting("showProfileButton", SettingValue::Bool(false));
-   assert!(header_ops(&mut h).is_empty());
+   let _ = header_ops(&mut h);
+   assert_eq!(h.host().header_row_native, None);
    // The shortcut and stored state still work.
    h.set_setting("shortcutProfile", SettingValue::String("f11".to_owned()));
    let f11 = chord_for("f11").unwrap();
@@ -936,7 +934,7 @@ fn profile_popout_hides_as_an_overlay_and_shows_its_state() {
    assert_eq!(h.host().keybinds.len(), 4);
    h.dispatch_keybind(&KeybindEvent {
       chord:         f11,
-      gesture_token: 1,
+      gesture_token: 2,
    });
    assert!(!h.plugin().is_panel_collapsed("profile"));
    assert!(
@@ -963,7 +961,13 @@ fn header_groups_buttons_and_honours_each_show_setting() {
          .iter()
          .map(|b| b.action_id.as_str())
          .collect::<Vec<_>>(),
-      vec![ACTION_TOGGLE, "toggle_profile", "toggle_message_input"]
+      vec![ACTION_TOGGLE, "toggle_message_input"]
+   );
+   // The native profile button goes after the chevron and before the message
+   // input button.
+   assert_eq!(
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 1))
    );
    h.set_setting("showMessageInputButton", SettingValue::Bool(false));
    let buttons = button_specs(&frame(&mut h));
@@ -972,23 +976,40 @@ fn header_groups_buttons_and_honours_each_show_setting() {
          .iter()
          .map(|b| b.action_id.as_str())
          .collect::<Vec<_>>(),
-      vec![ACTION_TOGGLE, "toggle_profile"]
+      vec![ACTION_TOGGLE]
+   );
+   assert_eq!(
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 1))
    );
    h.set_setting("showButton", SettingValue::Bool(false));
-   let buttons = button_specs(&frame(&mut h));
+   assert!(buttons_from_ops(&frame(&mut h)).is_empty());
    assert_eq!(
-      buttons
-         .iter()
-         .map(|b| b.action_id.as_str())
-         .collect::<Vec<_>>(),
-      vec!["toggle_profile"]
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 0))
    );
    h.set_setting("showProfileButton", SettingValue::Bool(false));
-   assert!(buttons_from_ops(&frame(&mut h)).is_empty());
+   let _ = frame(&mut h);
+   assert_eq!(h.host().header_row_native, None);
+}
+
+fn row_ids(ops: &[UiOp]) -> Vec<&str> {
+   let [UiOp::PushElement(UiElement::Row(row))] = ops else {
+      panic!("the header buttons must share one row: {ops:?}");
+   };
+   row.children
+      .iter()
+      .map(|leaf| {
+         match leaf {
+            UiLeafElement::IconButton(button) => button.action_id.as_str(),
+            other => panic!("not an icon button: {other:?}"),
+         }
+      })
+      .collect()
 }
 
 #[test]
-fn the_profile_button_sits_in_the_header_row_from_the_start() {
+fn the_native_profile_button_joins_the_header_row_between_globe_and_wand() {
    let mut h = TestHarnessV2::<ChannelListCollapse>::new();
    h.enable().unwrap();
    open_server(&mut h, OWLS);
@@ -1000,53 +1021,74 @@ fn the_profile_button_sits_in_the_header_row_from_the_start() {
       h.dispatch_ui(&panel_node(COMPOSER_AREA_ID, TARGET_MESSAGE_INPUT))
          .is_empty()
    );
-   // No profile popout was seen yet: the profile button is one of the row's
-   // buttons, between the server list and message input buttons.
    let ops = header_ops(&mut h);
    let [UiOp::PushElement(UiElement::Row(row))] = ops.as_slice() else {
       panic!("the header buttons must share one row: {ops:?}");
    };
    assert_eq!(row.gap_px, Some(2.0));
+   assert_eq!(row_ids(&ops), vec![
+      ACTION_TOGGLE,
+      "toggle_server_list",
+      "toggle_message_input"
+   ]);
+   // The plugin adds no profile button, no User and no EyeSlash.
+   for button in buttons_from_ops(&ops) {
+      assert_ne!(button.action_id, "toggle_profile");
+      assert_ne!(button.icon_name, "User");
+      assert_ne!(button.icon_name, "EyeSlash");
+   }
+   // The host puts Discord's own two-people button into the row between the
+   // globe and the wand: one native profile button, nothing else.
    assert_eq!(
-      row.children
-         .iter()
-         .map(|leaf| {
-            match leaf {
-               UiLeafElement::IconButton(button) => button.action_id.as_str(),
-               other => panic!("not an icon button: {other:?}"),
-            }
-         })
-         .collect::<Vec<_>>(),
-      vec![
-         ACTION_TOGGLE,
-         "toggle_server_list",
-         "toggle_profile",
-         "toggle_message_input"
-      ]
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 2))
    );
-   // There is one profile button and it works before any popout was seen.
-   h.dispatch_ui_action(&action("toggle_profile"));
+   assert_eq!(
+      h.host()
+         .header_row_native_calls
+         .iter()
+         .filter(|(automation, index)| {
+            automation.as_deref() == Some(PROFILE_NATIVE_AUTOMATION) && *index == 2
+         })
+         .count(),
+      1
+   );
+
+   // In a DM there is no chevron: [globe] [native profile] [wand].
+   open_dms(&mut h);
+   let ops = header_ops(&mut h);
+   assert_eq!(row_ids(&ops), vec![
+      "toggle_server_list",
+      "toggle_message_input"
+   ]);
+   assert_eq!(
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 1))
+   );
+
+   // Ctrl+Shift+F10 still hides and shows the profile popout.
+   let f10 = chord_for("f10").unwrap();
+   h.dispatch_keybind(&KeybindEvent {
+      chord:         f10,
+      gesture_token: 1,
+   });
    assert_eq!(
       h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE)),
       vec![UiOp::Hide]
    );
-   let buttons = button_specs(&header_ops(&mut h));
+   assert!(h.plugin().is_panel_collapsed("profile"));
    assert_eq!(
-      buttons
-         .iter()
-         .filter(|b| b.action_id == "toggle_profile")
-         .count(),
-      1
+      h.host().v1.css.as_deref(),
+      Some("#profile-popout { display: none; }\n#dm-profile-aside { display: none; }\n")
    );
-   let profile = buttons
-      .iter()
-      .find(|b| b.action_id == "toggle_profile")
-      .unwrap();
-   assert_eq!(profile.icon_name, "EyeSlash");
-   assert!(profile.active);
-   assert_eq!(
-      h.host().v1.store.get(PANEL_STORE_KEY).map(String::as_str),
-      Some("profile")
+   h.dispatch_keybind(&KeybindEvent {
+      chord:         f10,
+      gesture_token: 2,
+   });
+   assert!(!h.plugin().is_panel_collapsed("profile"));
+   assert!(
+      h.dispatch_ui(&panel_node(PROFILE_POPOUT_ID, TARGET_PROFILE))
+         .is_empty()
    );
 }
 
@@ -1068,7 +1110,7 @@ fn unsupported_panels_have_no_button_and_ignore_their_action() {
          .iter()
          .map(|b| b.action_id.as_str())
          .collect::<Vec<_>>(),
-      vec![ACTION_TOGGLE, "toggle_profile"]
+      vec![ACTION_TOGGLE]
    );
    for id in [
       "toggle_members_list",
@@ -1256,7 +1298,11 @@ fn server_list_panel_uses_the_host_and_falls_back_to_hiding_the_rail() {
          .iter()
          .map(|b| b.action_id.as_str())
          .collect::<Vec<_>>(),
-      vec!["toggle_server_list", "toggle_profile"]
+      vec!["toggle_server_list"]
+   );
+   assert_eq!(
+      h.host().header_row_native,
+      Some((PROFILE_NATIVE_AUTOMATION.to_owned(), 1))
    );
    assert_eq!(buttons[0].action_id, "toggle_server_list");
    assert_eq!(

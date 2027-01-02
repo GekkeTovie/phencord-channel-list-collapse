@@ -108,11 +108,14 @@ panels on that version.
 ## Install
 
 Use Phencord 0.3.16 with the local host branch (`upstream`) or a newer release
-that includes `set-server-list-collapsed`. Restart Phencord, then turn
-**ChannelListCollapse** on under **User Settings > Phencord Settings > Plugins**.
-On stock Phencord 0.3.16 the bundled plugin still works for the channel list,
-message input and profile popout; the wasm from this branch needs the matching
-host DLL because it imports the new host call.
+that includes `set-server-list-collapsed` and `set-header-row-native`. Restart
+Phencord, then turn **ChannelListCollapse** on under **User Settings > Phencord
+Settings > Plugins**. On stock Phencord 0.3.16 the bundled plugin still works
+for the channel list, message input and profile popout; the wasm from this
+branch needs the matching host DLL because it imports the new host calls.
+Without that DLL the branch wasm cannot load on stock 0.3.16. On a host that
+has the interface but refuses `set-header-row-native`, the plugin leaves the
+native profile button in place and the rest keeps working.
 
 The prebuilt files in `dist/` (`channel-list-collapse.wasm` and
 `plugins-manifest.json`) are a clean build of this source. They can replace the
@@ -134,11 +137,12 @@ Click the message input button in the header, or press its shortcut
 (`Ctrl+Shift+F9` by default), to hide the input and give the message list the
 full height. Click or press again to bring the input back.
 
-Click a member to open a profile, then click the user button in the header or
-press its shortcut (`Ctrl+Shift+F10` by default) to hide profile popouts.
-Opening another profile keeps it hidden; click the button again and open a
-profile to see it. A click on the header button also closes a profile that is
-open at that moment, so turn the state off first, then open the profile again.
+In a direct message the native two-people profile button is moved into the
+plugin header row: `[globe] [two people] [wand]`. In a server Discord has no
+native profile button in the channel header, so the row is
+`[chevron] [globe] [wand]`. Click the native two-people button to open the
+profile. Press `Ctrl+Shift+F10` to hide or show the profile panel; the plugin
+also adds `#dm-profile-aside` to its hide rule for Discord's docked DM profile.
 
 ## Limitations
 
@@ -148,11 +152,13 @@ open at that moment, so turn the state off first, then open the profile again.
   macOS. On Windows x86_64 the whole column collapses; on macOS and where the
   layout hooks are not available, the plugin falls back to hiding the channel
   list only, or does nothing where `UiTapLayout` is unavailable.
-- Hiding the message input and the profile popout uses `UiOp::Hide`; both work
-  on the tested Windows Phoenix build.
-- The profile header button flips the hide state and swaps its icon between
-  `User` and `EyeSlash`; it cannot reopen a popout that the same click
-  dismissed. There is no separate open-profile command in the API.
+- Hiding the message input and the profile popout uses `UiOp::Hide` plus the
+dynamic hide rule for `dm-profile-aside`; both work on the tested Windows
+Phoenix build.
+- The plugin adds no profile button of its own. It moves Discord's native
+  `tb-members` profile button into its header row in direct messages (the same
+  automation id is the member-list button in a server and stays there). The
+  move needs the `set-header-row-native` host call from the local host branch.
 - The server list rail collapse needs the local `set-server-list-collapsed`
   host call. On a host without that hook the plugin hides only the rail node
   and an empty strip can stay.

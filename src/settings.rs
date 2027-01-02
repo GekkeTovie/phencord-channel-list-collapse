@@ -101,7 +101,7 @@ pub struct ChannelListCollapseSettings {
    #[setting(
       key = "showProfileButton",
       label = "◉ Profile popout",
-      description = "Show the header button",
+      description = "Put the native profile button in the icon row",
       default = true
    )]
    pub show_profile:           bool,
